@@ -33,6 +33,34 @@ class Busy(Exception):
     """Exit code 2."""
 
 
+def ram_turn():
+    """On a machine shared with other heavy jobs, ISOWORLD_RAM_LOCK names a lock file they all take in FIFO order
+    before using a lot of memory. Returns the held lock (close it when done), or None when the variable is unset.
+    The ticket queue in `<lock>.turns` is the protocol the Vancouver pipeline uses, so both wait in one line."""
+    name = os.environ.get('ISOWORLD_RAM_LOCK')
+    if not name: return None
+    ram = open(name, 'rb'); turns = Path(name + '.turns'); turns.mkdir(mode=0o700, exist_ok=True)
+    def queue():
+        g = open(turns / 'queue.lock', 'a'); fcntl.flock(g, fcntl.LOCK_EX); return g
+    with queue():
+        last = max((int(q.stem) for q in turns.glob('*.ticket')), default=0)
+        path = turns / f'{last + 1:020d}.ticket'; ticket = open(path, 'x'); fcntl.flock(ticket, fcntl.LOCK_EX)
+    try:
+        while True:
+            with queue():
+                head = min(turns.glob('*.ticket'))
+                if head == path: break
+                prev = open(head, 'rb')
+                try: fcntl.flock(prev, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                except BlockingIOError: pass
+                else: prev.close(); head.unlink(); continue          # a dead owner leaves a file but loses its lock
+            with prev: fcntl.flock(prev, fcntl.LOCK_SH)              # sleep until the job ahead is done
+        fcntl.flock(ram, fcntl.LOCK_EX)
+    finally:
+        with queue(): path.unlink(); ticket.close()
+    return ram
+
+
 def gpu_lock(need_ram=START_RAM_GIB, max_used_mib=4000, wait_s=6 * 3600):
     """Hold the GPU lock (ISOWORLD_GPU_LOCK, default in the work folder) and wait until the card and RAM are really free."""
     path = Path(os.environ.get('ISOWORLD_GPU_LOCK', pack.home() / 'gpu.lock')); path.touch(exist_ok=True)
