@@ -29,7 +29,7 @@ takes about 38 seconds a tile on an RTX 5070 Ti (an estimate from the Vancouver 
 
 1. **Install.**
 
-       git clone https://github.com/OWNER/isoworld && cd isoworld
+       git clone https://github.com/DanielOu1208/isoworld && cd isoworld
        uv sync
        uv run isoworld doctor --json
 

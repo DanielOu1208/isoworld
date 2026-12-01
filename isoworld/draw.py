@@ -40,7 +40,7 @@ def prep_new(job, render, ring):
 
 def run(job):
     """Sample, then decode, each in its own process, holding the GPU lock. Resumes after an interrupted decode."""
-    p = pack.check_code(); pack.verify_model()
+    p = pack.check_code()                         # the model folder is verified by each sampler process itself
     if (job / 'record.json').exists() and (job / 'drawn.npy').exists(): return json.loads((job / 'record.json').read_text())
     if host.free_gib(job) < 5: raise DrawError('not enough free disk to draw')
     settings = json.dumps(dict(p['settings'], resident=False)); lock = host.gpu_lock()

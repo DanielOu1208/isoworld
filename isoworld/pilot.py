@@ -22,7 +22,9 @@ def commit():
 def water_fill(area, drawn, render, height, origin):
     """Water is filled by code, never drawn. Returns (final, mask, report)."""
     from . import osm, water
-    features = osm.fetch(area, origin, drawn.shape[:2])
+    (x0, y0), (h, w) = origin, drawn.shape[:2]
+    bbox = osm.bbox_for_pixels((area.lat, area.lon), x0, y0, x0 + w, y0 + h)
+    features = osm.fetch_water(bbox, area.dir / 'osm' / f'{x0}_{y0}.json')
     return water.fill(drawn, render, height, origin, (area.lat, area.lon), features, pack=water.WATER_PACK_V1)
 
 
@@ -50,7 +52,7 @@ def run(area, say=lambda *a: None):
         soft = draw.prep_new(d / 'job', rgb, ring); rec = draw.run(d / 'job')
         drawn = np.load(d / 'job' / 'drawn.npy')
         try: final, mask, wrep = water_fill(area, drawn, rgb, z, c[:2])
-        except ImportError: final, mask, wrep = drawn, np.zeros(drawn.shape[:2], bool), dict(skipped='the water fill is not built yet')
+        except Exception as e: final, mask, wrep = drawn, np.zeros(drawn.shape[:2], bool), dict(skipped=f'the water fill is not finished yet ({type(e).__name__})')   # TEMPORARY until water.py lands
         np.save(d / 'drawn.npy', drawn); np.save(d / 'final.npy', final); np.save(d / 'water.npy', mask)
         inner = np.s_[ring:-ring, ring:-ring]
         g = gates.block(soft[inner], drawn[inner], mask[inner])

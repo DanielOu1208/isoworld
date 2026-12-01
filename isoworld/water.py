@@ -37,12 +37,12 @@ from . import frame
 # Every constant the look and the decision depend on. Colours and ripple pattern are measured from
 # Vancouver's published water (Burrard Inlet, the east frame); every city shares them.
 WATER_PACK_V1 = {
-    "base_rgb": (1, 75, 137),          # navy
-    "ripple_rgb": (7, 91, 153),        # the small light ripple marks
+    "base_rgb": (0, 74, 136),          # navy
+    "ripple_rgb": (9, 94, 157),        # the small light ripple marks
     "ripple_step_px": (53, 14),        # a mark every 53 px along a row, rows 14 px apart, odd rows shifted half a step
-    "ripple_jitter_px": (4, 1),        # each mark moves up to this far from its lattice point
-    "ripple_sigma_px": (2.6, 1.0),     # mark size (Gaussian, x and y)
-    "ripple_cut": (0.55, 0.25),        # mark strength above the first: full colour; above the second: half
+    "ripple_jitter_px": (10, 2),        # each mark moves up to this far from its lattice point
+    "ripple_sigma_px": (4.5, 1.8),     # mark size (Gaussian, x and y)
+    "ripple_cut": (0.5, 0.25),         # mark strength above the first: full colour; above the second: half
     "ripple_seed": 1,
     "level_shore_px": 12,              # heights this close to a body's OSM edge do not count towards its level
     "level_min_px": 400,               # visible samples a body needs to be measured
@@ -89,13 +89,13 @@ def texture(xs, ys, pack):
     xs, ys = np.asarray(xs, np.int64), np.asarray(ys, np.int64)
     strength = np.zeros(xs.shape, np.float64)
     row0 = np.floor_divide(ys, sy)
-    for dj in (-1, 0, 1, 2):
+    for dj in (-1, 0, 1, 2):                           # marks reach at most one row from their own
         j = row0 + dj
         shift = (j % 2) * (sx // 2)
         i = np.floor_divide(xs - shift + sx // 2, sx)
         cx = i * sx + shift + (2 * _hash01(i, j, 0, seed) - 1) * jx
         cy = j * sy + (2 * _hash01(i, j, 1, seed) - 1) * jy
-        amp = 0.55 + 0.45 * _hash01(i, j, 2, seed)
+        amp = 0.55 + 0.45 * _hash01(i, j, 2, seed)    # marks vary in strength
         s = amp * np.exp(-0.5 * (((xs - cx) / gx) ** 2 + ((ys - cy) / gy) ** 2))
         np.maximum(strength, s, out=strength)
     hi, lo = pack["ripple_cut"]
@@ -226,9 +226,7 @@ def water_mask(height, render, drawn, origin, camera, osm, pack):
     water_g &= ~struct_g
     labels, _ = ndi.label(water_g, structure=np.ones((3, 3)))
     interior = ndi.distance_transform_edt(water_g) > pack["level_shore_px"]
-    dist, near = ndi.distance_transform_edt(~water_g, sampling=(2, 1), return_indices=True)
-    zone = (dist * frame.MPP <= pack["grow_m"]) & ~struct_g & ~water_g
-    del dist, near
+    zone = (ndi.distance_transform_edt(~water_g, sampling=(2, 1)) * frame.MPP <= pack["grow_m"]) & ~struct_g & ~water_g
 
     gi = gy - g_lo
     ok = finite & (gi >= 0) & (gi < water_g.shape[0])

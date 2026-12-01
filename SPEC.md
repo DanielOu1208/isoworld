@@ -137,7 +137,7 @@ from accepted Vancouver tiles. The pilot's `pilot.json` lists every tile's numbe
 
 ## Front door (GitHub)
 
-Repository `OWNER/isoworld` (set once in `web/contribute/config.js` and nowhere else).
+Repository `DanielOu1208/isoworld` (set once in `web/contribute/config.js` and nowhere else).
 
 - `web/contribute/`: a static page. Plain-language steps; a map on which the contributor drags a
   rectangle that snaps to the city's tile grid and shows the tile count with a time and cost estimate;
