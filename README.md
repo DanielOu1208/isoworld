@@ -48,3 +48,11 @@ are free to fork this and draw anything you like with it; it just won't be liste
 - Water outlines: © OpenStreetMap contributors (ODbL).
 - `vendor/v2` and `renderer/` carry the code the Vancouver map was drawn with; the renderer bundles
   three.js and 3d-tiles-renderer (MIT, Apache-2.0).
+
+## Known flaws (v0)
+
+- Water: floating docks, pontoons and small boats less than about half a metre above the water are
+  filled over. Fountains and small ponds are left as drawn. Rivers mapped only as lines are not filled.
+- Cars and overhead wires are drawn as the render shows them; they are not cleaned yet.
+- The model repaints local colour in the Vancouver palette, and sharpens detail where Google's mesh is soft.
+- Two runs of the same tile differ slightly; that is the model, not an error.
