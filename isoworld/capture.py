@@ -71,6 +71,12 @@ def reserve_root(area, shots):
         path.write_text(json.dumps(book, indent=1)); return used + 1
 
 
+def roots_used(area):
+    """Google root requests this area has cost so far, over every run."""
+    path = pack.home() / 'google_roots.json'
+    return sum(s['area'] == f'{area.city}/{area.area}' for s in json.loads(path.read_text())['sessions']) if path.exists() else 0
+
+
 def shots_for(canvases, conf):
     """Shot positions (frame pixels) that cover each canvas [x0, y0, x1, y1] given in city pixels."""
     out = set()

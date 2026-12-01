@@ -60,7 +60,7 @@ def run(area, say=lambda *a: None):
         blocks[name] = dict(tile=list(b), box=box, holes_share=round(float(hole[inner].mean()), 5), passed=g['passed'], failed_tiles=g['failed_tiles'], tiles=g['tiles'],
                             water=wrep, seconds=rec.get('total_s'), windows=rec.get('windows'), drawn_sha256=rec.get('drawn_sha256'), sheet=f'{name}.jpg')
     result = dict(kind='pilot', city=area.city, area=area.area, camera=[area.lat, area.lon], tiles=[area.x0, area.y0, area.x1, area.y1],
-                  pack=p['version'], model_manifest_sha256=p['model_manifest_sha256'], code=commit(), google_root_requests=len(sessions), capture=sessions,
+                  pack=p['version'], model_manifest_sha256=p['model_manifest_sha256'], code=commit(), google_root_requests=capture.roots_used(area), capture=sessions,
                   seconds=round(time.monotonic() - t0), passed=all(b['passed'] for b in blocks.values()), blocks=blocks)
     (out / 'pilot.json').write_text(json.dumps(result, indent=1))
     return result
