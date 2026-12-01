@@ -4,7 +4,8 @@ from pathlib import Path
 from . import pack
 
 MIN_VRAM_MIB, MIN_RAM_GIB = 15500, 30          # a 16 GB card and 32 GB of RAM
-START_RAM_GIB, STOP_RAM_GIB, STOP_TEMP_C = 18, 5, 87
+START_RAM_GIB = float(os.environ.get('ISOWORLD_START_RAM_GIB', 18))   # free RAM before a draw may start (the sampler peaks near 13 GiB)
+STOP_RAM_GIB, STOP_TEMP_C = 5, 87
 
 
 def ram_gib(key='MemAvailable'):
