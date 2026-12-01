@@ -1,0 +1,19 @@
+schema = 1
+city = "barcelona"
+name = "Barcelona"
+area = "port"
+contributor = "DanielOu1208"
+issue = 1
+
+[camera]
+lat = 41.3870
+lon = 2.1700
+
+[tiles]
+x0 = 1
+y0 = -2
+x1 = 12
+y1 = 5
+
+[pilot]
+blocks = [[8, 1], [2, -1]]
