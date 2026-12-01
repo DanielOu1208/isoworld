@@ -1,0 +1,102 @@
+name: Claim an area
+description: Claim a rectangle of tiles to draw. Easiest from the contribute page, which fills this in for you.
+title: "Claim: "
+labels: ["claim"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Pick your rectangle on the contribute page: it fills in every field below. A maintainer checks
+        the claim, names 3 or 4 pilot blocks of 3 x 3 tiles, and adds the `approved` label. Draw nothing
+        before that.
+  - type: input
+    id: city
+    attributes:
+      label: City slug
+      description: Lowercase letters, digits and hyphens, for example `barcelona`. Use the existing slug if the city is already on the map.
+      placeholder: barcelona
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: City name
+      description: As it should appear on the map.
+      placeholder: Barcelona
+    validations:
+      required: true
+  - type: input
+    id: area
+    attributes:
+      label: Area slug
+      description: A short name for this rectangle, unique within the city, for example `port` or `eixample`.
+      placeholder: port
+    validations:
+      required: true
+  - type: input
+    id: lat
+    attributes:
+      label: Camera latitude
+      description: The city's camera target. Chosen once for a new city; every later area of the city uses the same value.
+      placeholder: "41.3870"
+    validations:
+      required: true
+  - type: input
+    id: lon
+    attributes:
+      label: Camera longitude
+      placeholder: "2.1700"
+    validations:
+      required: true
+  - type: input
+    id: x0
+    attributes:
+      label: First tile column (x0)
+      description: The rectangle is half-open, in whole tiles of the city's frame. x0 and y0 are included, x1 and y1 are not.
+    validations:
+      required: true
+  - type: input
+    id: y0
+    attributes:
+      label: First tile row (y0)
+    validations:
+      required: true
+  - type: input
+    id: x1
+    attributes:
+      label: End tile column (x1)
+    validations:
+      required: true
+  - type: input
+    id: y1
+    attributes:
+      label: End tile row (y1)
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU
+      description: What you will draw on, for example "RTX 4080 16 GB, my own" or "rented RTX 4090". 16 GB of GPU memory at least.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything we should know about the area or about you. Optional.
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Agreement
+      options:
+        - label: The map stays free and non-commercial, without ads.
+          required: true
+        - label: I release my drawings under CC BY-NC-SA 4.0.
+          required: true
+        - label: The maintainers host the tiles and may decline or delist an area.
+          required: true
+        - label: Google and OpenStreetMap attribution and "Built with Qwen" stay on the map.
+          required: true
+        - label: I use my own Google Map Tiles API key under Google's terms, and I never upload or share Google's renders or anything derived from them other than the finished drawings.
+          required: true

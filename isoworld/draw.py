@@ -1,0 +1,60 @@
+"""Draw one canvas with the frozen model. Nothing here chooses anything about the look: the settings, caption,
+weights and sampler code all come from the style pack and are checked before every run."""
+import json, os, subprocess, sys
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from . import frame, host, pack
+
+FREE, NEW, PINNED = 0, 1, 2
+
+
+class DrawError(Exception):
+    """Exit code 2."""
+
+
+def soften(rgb, store_px):
+    """Production keeps renders as 768 px tiles and scales them back to 1024 (Lanczos both ways): the model was only
+    ever shown that slightly soft render, so every canvas gets the same round trip."""
+    out = np.zeros_like(rgb); T = frame.TILE
+    for y in range(0, rgb.shape[0], T):
+        for x in range(0, rgb.shape[1], T):
+            t = Image.fromarray(rgb[y:y + T, x:x + T]).resize((store_px, store_px), Image.Resampling.LANCZOS)
+            out[y:y + T, x:x + T] = np.asarray(t.resize((T, T), Image.Resampling.LANCZOS))
+    return out
+
+
+def prep_new(job, render, ring):
+    """Inputs for a canvas where nothing is drawn yet: the middle is NEW, the ring is FREE (sampled as context, thrown away)."""
+    p = pack.load(); s = p['settings']; job.mkdir(parents=True, exist_ok=True)
+    sys.path.insert(0, str(pack.REPO / 'vendor/v2'))
+    from masks import make_permissions
+    h, w = render.shape[:2]
+    labels = np.full((h, w), FREE, np.uint8); labels[ring:h - ring, ring:w - ring] = NEW
+    perm = make_permissions(labels, np.ones((h, w), bool), None, s['margin'], s['context'])
+    soft = soften(render, p['canvas']['store_px'])
+    for name, a in (('labels.npy', perm.labels), ('write.npy', perm.write), ('immutable.npy', perm.immutable), ('render.npy', soft), ('base.npy', soft)):
+        np.save(job / name, a)                    # nothing is pinned, so the base is only a placeholder
+    return soft
+
+
+def run(job):
+    """Sample, then decode, each in its own process, holding the GPU lock. Resumes after an interrupted decode."""
+    p = pack.check_code(); pack.verify_model()
+    if (job / 'record.json').exists() and (job / 'drawn.npy').exists(): return json.loads((job / 'record.json').read_text())
+    if host.free_gib(job) < 5: raise DrawError('not enough free disk to draw')
+    settings = json.dumps(dict(p['settings'], resident=False)); lock = host.gpu_lock()
+    try:
+        steps = ([] if (job / 'work/latents.pt').is_file() else ['sample']) + ['decode']
+        for step in steps:
+            env = dict(os.environ, PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True', PYTHONDONTWRITEBYTECODE='1',
+                       HF_HOME=str(pack.model_root() / 'hf'), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
+            cmd = host.wrap([pack.env_python(), '-B', Path(__file__).with_name('_sampler.py'), step, job, pack.REPO / 'vendor/v2', pack.model_root(), pack.manifest_path(), settings])
+            with open(job / 'draw.log', 'a') as log:
+                proc = subprocess.Popen(cmd, stdout=log, stderr=log, env=env)
+                if host.guard(proc, f'{step} of {job}'): raise DrawError(f'{step} failed; see {job}/draw.log')
+    finally: lock.close()
+    rec = json.loads((job / 'record.json').read_text())
+    t = job / 'work/sample-timing.json'
+    if t.exists(): rec.update(json.loads(t.read_text()))
+    return rec

@@ -1,0 +1,7 @@
+{
+  "name": "isoworld-renderer",
+  "private": true,
+  "type": "module",
+  "description": "Renders Google Photorealistic 3D Tiles from the one Isoworld camera (colour and height). Output is private and never leaves the machine.",
+  "dependencies": { "playwright": "1.64.1" }
+}

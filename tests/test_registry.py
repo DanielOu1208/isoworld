@@ -1,0 +1,208 @@
+"""tools/registry.py: claim issues, area files, the index, and the issue form's labels."""
+import importlib.util
+import json
+import re
+import tomllib
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("registry", ROOT / "tools" / "registry.py")
+registry = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(registry)
+
+TERMS = "\n".join(f"- [X] term {i}" for i in range(registry.TERMS))
+
+
+def body(**over):
+    f = {"city": "barcelona", "name": "Barcelona", "area": "port", "lat": "41.3870", "lon": "2.1700",
+         "x0": "8", "y0": "1", "x1": "20", "y1": "9", "gpu": "RTX 4080 16 GB", "notes": "", "terms": TERMS}
+    f.update(over)
+    ids = {v: k for k, v in registry.LABELS.items()}
+    return "\n\n".join(f"### {ids[k]}\n\n{v or '_No response_'}" for k, v in f.items())
+
+
+def issue(number=12, login="ana-b", **over):
+    return {"number": number, "user": {"login": login}, "body": body(**over)}
+
+
+PILOT = [{"author_association": "MEMBER", "body": "Looks good.\n/pilot 11,2 16,5"}]
+
+
+@pytest.fixture(autouse=True)
+def cities(tmp_path, monkeypatch):
+    monkeypatch.setattr(registry, "CITIES", tmp_path / "cities")
+    return tmp_path / "cities"
+
+
+def record(iss, comments=PILOT):
+    d = registry.claim(iss, comments)
+    registry.write_area(d)
+    registry.write_index(registry.load_all())
+    return d
+
+
+def test_claim_writes_the_toml_exactly_as_the_spec_shows(cities):
+    record(issue())
+    assert (cities / "barcelona" / "port.toml").read_text() == """\
+schema = 1
+city = "barcelona"
+name = "Barcelona"
+area = "port"
+contributor = "ana-b"
+issue = 12
+
+[camera]
+lat = 41.3870
+lon = 2.1700
+
+[tiles]
+x0 = 8
+y0 = 1
+x1 = 20
+y1 = 9
+
+[pilot]
+blocks = [[11, 2], [16, 5]]
+"""
+    index = json.loads((cities / "index.json").read_text())
+    assert index == {"schema": 1, "cities": [{"city": "barcelona", "name": "Barcelona", "camera": [41.387, 2.17],
+                     "areas": [{"area": "port", "tiles": [8, 1, 20, 9], "state": "claimed", "issue": 12, "contributor": "ana-b"}]}]}
+
+
+def test_parse_form_handles_crlf_and_empty_fields():
+    f = registry.parse_form(body(notes="").replace("\n", "\r\n"))
+    assert f["city"] == "barcelona" and f["notes"] == "" and f["x1"] == "20"
+
+
+@pytest.mark.parametrize("over, reason", [
+    ({"city": "Barcelona"}, "slug"),
+    ({"area": "port area"}, "slug"),
+    ({"city": "a--b"}, "slug"),
+    ({"lat": "41,387"}, "decimal"),
+    ({"lat": "91"}, "latitude"),
+    ({"x0": "8.5"}, "whole"),
+    ({"x1": "8"}, "empty"),
+    ({"x0": "0", "x1": "150", "y0": "0", "y1": "90"}, "over the limit"),
+    ({"y0": "-50", "y1": "-46"}, "north"),
+    ({"x0": "-500", "x1": "-490"}, "within"),
+    ({"terms": "- [X] a\n- [ ] b"}, "agreement"),
+    ({"gpu": ""}, "missing"),
+    ({"name": "<script>"}, "not allowed"),
+])
+def test_bad_fields_are_refused(over, reason):
+    with pytest.raises(registry.Refused, match=reason):
+        registry.claim(issue(**over), PILOT)
+
+
+@pytest.mark.parametrize("comments, reason", [
+    ([], "no pilot blocks"),
+    ([{"author_association": "NONE", "body": "/pilot 11,2"}], "no pilot blocks"),        # not a maintainer
+    ([{"author_association": "OWNER", "body": "/pilot 18,2"}], "not inside"),            # 18+3 > 20
+    ([{"author_association": "OWNER", "body": "/pilot 11,2 12,3"}], "overlap"),
+    ([{"author_association": "OWNER", "body": "/pilot " + " ".join(f"{8 + 3 * i},1" for i in range(4)) + " 8,5 11,5 14,5"}], "1 to 6"),
+])
+def test_pilot_blocks(comments, reason):
+    with pytest.raises(registry.Refused, match=reason):
+        registry.claim(issue(), comments)
+
+
+def test_last_maintainer_pilot_comment_wins():
+    comments = PILOT + [{"author_association": "OWNER", "body": "/pilot 8,1 17,6"},
+                        {"author_association": "CONTRIBUTOR", "body": "/pilot 9,1"}]
+    assert registry.claim(issue(), comments)["pilot"]["blocks"] == [[8, 1], [17, 6]]
+
+
+def test_second_area_must_share_camera_and_not_overlap():
+    record(issue())
+    with pytest.raises(registry.Refused, match="camera"):
+        registry.claim(issue(13, area="eixample", lat="41.3900", x0="20", x1="26"),
+                       [{"author_association": "OWNER", "body": "/pilot 20,1"}])
+    with pytest.raises(registry.Refused, match="overlaps barcelona/port"):
+        registry.claim(issue(13, area="eixample", x0="19", x1="26"), [{"author_association": "OWNER", "body": "/pilot 20,1"}])
+    with pytest.raises(registry.Refused, match="already claimed"):
+        registry.claim(issue(13), PILOT)
+    with pytest.raises(registry.Refused, match="already named"):
+        registry.claim(issue(13, area="eixample", name="Barna", x0="20", x1="26"), [{"author_association": "OWNER", "body": "/pilot 20,1"}])
+    d = record(issue(13, area="eixample", x0="20", x1="26"), [{"author_association": "OWNER", "body": "/pilot 20,1"}])
+    assert d["tiles"]["x0"] == 20                                      # touching edges are fine
+
+
+def test_new_city_on_the_same_ground_is_refused():
+    record(issue())
+    # another camera 500 m east: its tiles 4..8 (1.2 to 1.9 km east of Barcelona's camera) reach into port (from 1.37 km)
+    with pytest.raises(registry.Refused, match="overlaps barcelona/port"):
+        registry.claim(issue(14, city="barna", name="Barna", lon="2.1760", x0="4", x1="8", y0="2", y1="5"),
+                       [{"author_association": "OWNER", "body": "/pilot 4,2"}])
+    # its tiles 0..1 end 0.7 km east of Barcelona's camera, clear of port
+    registry.claim(issue(14, city="barna", name="Barna", lon="2.1760", x0="0", x1="3", y0="2", y1="5"),
+                   [{"author_association": "OWNER", "body": "/pilot 0,2"}])
+    record(issue(14, city="barna", name="Barna", lon="2.3000", x0="0", x1="4", y0="2", y1="5"),
+           [{"author_association": "OWNER", "body": "/pilot 0,2"}])
+
+
+def test_reapproving_the_same_issue_updates_its_file(cities):
+    record(issue())
+    record(issue(), [{"author_association": "OWNER", "body": "/pilot 8,1"}])
+    assert tomllib.loads((cities / "barcelona" / "port.toml").read_text())["pilot"]["blocks"] == [[8, 1]]
+
+
+def test_read_area_rejects_unknown_keys_and_wrong_paths(cities):
+    record(issue())
+    p = cities / "barcelona" / "port.toml"
+    p.write_text(p.read_text().replace("[tiles]", "[tiles]\nz = 3"))
+    with pytest.raises(registry.Refused, match="unknown key"):
+        registry.load_all()
+    record_path = cities / "barcelona" / "other.toml"
+    p.rename(record_path)
+    with pytest.raises(registry.Refused, match="file must be"):
+        registry.load_all()
+
+
+def test_state_is_optional_and_checked(cities):
+    record(issue())
+    p = cities / "barcelona" / "port.toml"
+    p.write_text(p.read_text().replace("issue = 12\n", 'issue = 12\nstate = "published"\n'))
+    assert registry.load_all()[0]["state"] == "published"
+    p.write_text(p.read_text().replace('"published"', '"done"'))
+    with pytest.raises(registry.Refused, match="state"):
+        registry.load_all()
+
+
+def test_names_are_escaped_in_toml(cities):
+    record(issue(name='Sant "Port" Adrià'))
+    assert registry.load_all()[0]["name"] == 'Sant "Port" Adrià'
+
+
+def test_cli_claim_and_check(tmp_path, cities, capsys):
+    (tmp_path / "issue.json").write_text(json.dumps(issue()))
+    # concatenated pages, as `gh api --paginate` prints them
+    (tmp_path / "comments.json").write_text(json.dumps(PILOT) + json.dumps([{"author_association": "NONE", "body": "hi"}]))
+    out = tmp_path / "comment.md"
+    args = ["--json", "claim", "--issue-json", str(tmp_path / "issue.json"),
+            "--comments-json", str(tmp_path / "comments.json"), "--comment-out", str(out)]
+    assert registry.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["area"] == "barcelona/port"
+    assert "cities/barcelona/port.toml" in out.read_text()
+    assert registry.main(["check"]) == 0
+    (cities / "index.json").write_text("{}")
+    assert registry.main(["check"]) == 1
+    (tmp_path / "issue.json").write_text(json.dumps(issue(13, area="b", x0="10")))
+    assert registry.main(args) == 1
+    assert "could not be recorded" in out.read_text()
+    assert registry.main(["frobnicate"]) == 3
+
+
+def test_issue_form_labels_match_the_parser():
+    form = (ROOT / ".github" / "ISSUE_TEMPLATE" / "claim.yml").read_text()
+    pairs = re.findall(r"^\s+id: (\w+)\n\s+attributes:\n\s+label: (.+)$", form, re.M)
+    assert {label: fid for fid, label in pairs} == registry.LABELS
+    terms = form.split("id: terms", 1)[1]
+    assert terms.count("- label:") == terms.count("required: true") == registry.TERMS
+
+
+def test_repo_registry_is_valid(monkeypatch):
+    """The real cities/ folder, as CI checks it."""
+    monkeypatch.setattr(registry, "CITIES", ROOT / "cities")
+    assert registry.main(["check"]) == 0

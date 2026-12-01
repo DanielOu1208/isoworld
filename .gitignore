@@ -1,0 +1,9 @@
+# Nothing derived from Google's 3D tiles may be committed: renders, heights, guides, shots.
+work/
+.env
+*.npy
+*.pt
+*.safetensors
+__pycache__/
+.venv/
+node_modules/

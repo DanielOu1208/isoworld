@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Draw your city · Isoworld</title>
+<meta name="description" content="Draw your own city in the style of the isometric Vancouver map: claim an area, run the pipeline on your own GPU, and we host the tiles.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==" crossorigin="anonymous">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==" crossorigin="anonymous"></script>
+<style>
+  :root { --bg: #0e1620; --panel: rgba(16, 24, 34, 0.9); --line: rgba(255,255,255,0.12); --text: #e8eef5; --muted: #93a3b5; --accent: #ffb547; --link: #a8d4ff; --warn: #ff9b8a; --field: rgba(255,255,255,0.06); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
+  #map { position: fixed; inset: 0; background: #1a2430; }
+  #map.drawing, #map.drawing .leaflet-interactive { cursor: crosshair; }
+  .panel { position: fixed; left: 16px; top: 16px; bottom: 16px; width: 372px; overflow-y: auto; scrollbar-width: thin; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); z-index: 1000; }
+  h1 { margin: 0 0 2px; font-size: 15px; font-weight: 650; }
+  h2 { margin: 0 0 8px; font-size: 10.5px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  p { margin: 0 0 6px; color: var(--muted); }
+  .byline { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+  .lede { color: var(--text); }
+  a { color: var(--text); text-decoration-color: rgba(232,238,245,.35); text-underline-offset: 2px; }
+  a:hover { text-decoration-color: currentColor; }
+  section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  ol, ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+  ol { counter-reset: step; }
+  ol li { counter-increment: step; display: grid; grid-template-columns: 18px 1fr; }
+  ol li::before { content: counter(step); color: var(--accent); font-weight: 650; }
+  li b, p b { color: var(--text); font-weight: 600; }
+  .small { font-size: 11.5px; }
+  button, .button { appearance: none; border: 0; font: inherit; color: var(--text); background: rgba(255,255,255,0.08); padding: 8px 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; text-decoration: none; display: inline-block; }
+  button:hover:not(:disabled), .button:hover { background: rgba(255,255,255,0.14); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: #1a1205; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #ffc46e; }
+  button[aria-pressed="true"] { background: var(--accent); color: #1a1205; font-weight: 600; }
+  button.link { background: none; padding: 0; border-radius: 0; color: var(--link); font-size: inherit; white-space: normal; text-decoration: underline; text-decoration-color: rgba(168,212,255,.4); text-underline-offset: 2px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  label { display: grid; gap: 3px; font-size: 11px; color: var(--muted); }
+  input, select { font: inherit; font-size: 12.5px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; width: 100%; min-width: 0; }
+  input:focus, select:focus { outline: 2px solid rgba(255,181,71,.5); outline-offset: 0; }
+  input[readonly] { color: var(--muted); }
+  select option { background: #16202c; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0; }
+  form.search { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin: 6px 0; }
+  #results { display: grid; gap: 2px; margin-bottom: 6px; }
+  #results button { text-align: left; white-space: normal; background: none; padding: 5px 6px; color: var(--link); font-size: 12px; }
+  #results button:hover { background: rgba(255,255,255,0.06); }
+  .stats { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 8px 0; padding: 9px 10px; border-radius: 8px; background: rgba(255,255,255,0.05); font-size: 12px; }
+  .stats dt { color: var(--muted); }
+  .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .stats .est { color: var(--muted); font-size: 10.5px; }
+  .note { font-size: 11.5px; }
+  .warn { color: var(--warn); }
+  .ok { color: #8fe0a6; }
+  pre { margin: 6px 0; padding: 9px 10px; border-radius: 8px; background: rgba(0,0,0,0.3); border: 1px solid var(--line); white-space: pre-wrap; word-break: break-word; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1.5px solid currentColor; }
+  .supporters a { display: grid; grid-template-columns: 26px 1fr; column-gap: 9px; align-items: center; padding: 9px 10px; border-radius: 8px; background: rgba(255,255,255,0.05); border: 1px solid transparent; text-decoration: none; }
+  .supporters a:hover { background: rgba(255,181,71,0.08); border-color: rgba(255,181,71,0.35); }
+  .supporters svg { grid-row: span 2; width: 26px; height: 26px; border-radius: 6px; padding: 5px 4px; background: #fff; color: #000; }
+  .supporters b { font-weight: 600; font-size: 12.5px; line-height: 1.2; }
+  .supporters span { color: var(--muted); font-size: 11px; }
+  details { margin-top: 12px; border-top: 1px solid var(--line); }
+  summary { list-style: none; cursor: pointer; padding: 9px 0; display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; font-size: 14px; font-weight: 400; }
+  details[open] summary::after { content: "\2212"; }
+  details ul { margin-bottom: 6px; }
+  .mobile-only { display: none; }
+  .camera-pin { width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--accent); border: 2px solid #1a1205; box-shadow: 0 0 0 2px rgba(255,255,255,.8); }
+  .camera-pin.fixed { background: #fff; }
+  .leaflet-container { font: inherit; }
+  .leaflet-tooltip { font: 12px/1.4 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
+  .leaflet-control-attribution { font-size: 10.5px; }
+  @media (max-width: 700px) {
+    #map { position: relative; height: 58vh; height: 58svh; }
+    .panel { position: static; width: auto; margin: 0; border-radius: 0; border-width: 1px 0 0; padding: 14px 16px 24px; overflow: visible; backdrop-filter: none; }
+    .mobile-only { display: block; }
+  }
+</style>
+</head>
+<body>
+<div id="map" aria-label="Map: drag a rectangle to pick an area"></div>
+<main class="panel">
+  <h1>Draw your city</h1>
+  <div class="byline">For <a href="https://isoworld.xyz">isoworld.xyz</a> · free, non-commercial, no ads · Built with Qwen</div>
+  <p class="lede">Anyone can draw their own city in the style of the Vancouver map. You run one locked pipeline on your own GPU and Google key; we check every area and host the tiles.</p>
+
+  <section>
+    <h2>How it works</h2>
+    <ol>
+      <li><span><b>Claim.</b> Pick a rectangle on the map and open the claim. We approve it and name 3 or 4 small pilot blocks.</span></li>
+      <li><span><b>Pilot.</b> Your agent draws only those blocks and posts them to the claim. We approve the full draw, or stop there.</span></li>
+      <li><span><b>Draw.</b> The pipeline draws the whole area and checks every tile. If a check fails, it stops.</span></li>
+      <li><span><b>Publish.</b> You upload the tiles. We check a sample and put your city on its own subdomain.</span></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>You need</h2>
+    <ul>
+      <li>An NVIDIA GPU with <b>16 GB</b> of memory, or a rented one</li>
+      <li><b>32 GB</b> of RAM</li>
+      <li>Your own <b>Google Map Tiles API key</b></li>
+      <li>A <b>GitHub</b> account</li>
+      <li>A coding agent (Claude Code, Codex or similar), or patience with a terminal</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>1 · Pick your area</h2>
+    <p class="note mobile-only warn">Claiming works best on a computer.</p>
+    <label>City
+      <select id="citySel"><option value="">A new city</option></select>
+    </label>
+    <form class="search" id="search">
+      <input id="q" type="search" placeholder="Search for a place" aria-label="Search for a place" autocomplete="off">
+      <button type="submit" id="go">Search</button>
+    </form>
+    <div id="results"></div>
+    <p class="note" id="nearby" hidden></p>
+    <div class="row">
+      <button id="drawBtn" aria-pressed="false">Drag a rectangle</button>
+      <span class="note small" id="drawHint">Then drag on the map. It snaps to whole tiles.</span>
+    </div>
+    <p class="note" id="cameraLine">The camera target is set by your first rectangle.</p>
+
+    <div id="selection" hidden>
+      <dl class="stats">
+        <dt>Tiles</dt><dd id="sTiles"></dd>
+        <dt>Area</dt><dd id="sArea"></dd>
+        <dt>Drawing time <span class="est">estimate, 16 GB</span></dt><dd id="sTime"></dd>
+        <dt>Rented GPU <span class="est">estimate</span></dt><dd id="sCost"></dd>
+        <dt>Google requests</dt><dd id="sGoogle"></dd>
+      </dl>
+      <p class="note" id="sizeNote"></p>
+      <p class="note warn" id="problem" hidden></p>
+      <div class="grid2">
+        <label>City slug<input id="city" spellcheck="false" autocomplete="off" placeholder="barcelona"></label>
+        <label>City name<input id="name" autocomplete="off" placeholder="Barcelona"></label>
+      </div>
+      <div class="grid2">
+        <label>Area slug<input id="area" spellcheck="false" autocomplete="off" placeholder="port"></label>
+        <label>Your GPU<input id="gpu" autocomplete="off" placeholder="RTX 4080 16 GB"></label>
+      </div>
+      <div class="grid4" title="Tile rectangle in the city's frame: columns x0 to x1, rows y0 to y1, end not included">
+        <label>x0<input id="x0" type="number" step="1"></label>
+        <label>y0<input id="y0" type="number" step="1"></label>
+        <label>x1<input id="x1" type="number" step="1"></label>
+        <label>y1<input id="y1" type="number" step="1"></label>
+      </div>
+      <div class="row"><button class="primary" id="claimBtn">Claim this area</button><span class="note small">Opens a pre-filled GitHub issue.</span></div>
+    </div>
+    <p class="note small">Heights are unknown here, so footprints assume flat ground at sea level; the real tiles sit a little further south where the ground is high.</p>
+    <div class="legend"><span style="color:#ffb547"><i></i>Your area</span><span style="color:#ff8f8f"><i></i>Claimed</span><span style="color:#c9a6ff"><i></i>Pilot approved</span><span style="color:#7fe0a0"><i></i>Published</span></div>
+    <p class="note small" id="registryNote"></p>
+  </section>
+
+  <section>
+    <h2>2 · Give this to your agent</h2>
+    <p class="note">Paste it into your coding agent once the claim is approved. The steps live in the repository, not here.</p>
+    <pre id="agentText"></pre>
+    <div class="row"><button id="copyBtn">Copy</button><span class="note small" id="copied" role="status"></span></div>
+  </section>
+
+  <section>
+    <h2>Can't run it?</h2>
+    <div class="supporters"><a id="donate" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8z"/><path d="M16 9h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3v2M12 3v2"/></svg><b>Support the map</b><span>ko-fi.com/danielou</span></a></div>
+    <p class="note" style="margin-top:8px">Donations only pay for running the map: GPU time, hosting and the domain.</p>
+  </section>
+
+  <details>
+    <summary>Data &amp; credits</summary>
+    <ul>
+      <li><b>This map:</b> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL); search by <a href="https://nominatim.org/">Nominatim</a></li>
+      <li><b>Drawings:</b> from Google's Photorealistic 3D Tiles, each contributor with their own key; released under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></li>
+      <li><b>Model:</b> Qwen-Image, fine-tuned (Built with Qwen; non-commercial use only)</li>
+      <li><b>Privacy:</b> no tracking, no analytics, no cookies</li>
+    </ul>
+  </details>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
