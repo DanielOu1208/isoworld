@@ -17,7 +17,8 @@ How a pixel becomes water:
    step. Inside a body, water spreads from pixels within `seed_m` of the level through neighbours whose
    heights differ by at most `step_m`, never above the level plus `rise_max_m`; the pixels on the
    step itself join when they are no more than `above_level_m` above the water beside them. Everything
-   else stays drawn. OSM structures are never water.
+   else stays drawn. OSM structures are never water. A flooded region is dropped unless at least
+   `blue_share` of it is drawn blue (OSM docks and basins can hold dry boatyards as flat as water).
    Outside OSM water nothing is water, except within `grow_m` of a body: surfaces touching the water,
    no more than `grow_above_m` above the nearest water and no redder than blue in the render (OSM
    shorelines are often metres off, and beaches are as flat as the surf, so colour has to decide).
@@ -51,6 +52,8 @@ WATER_PACK_V1 = {
     "step_m": 0.15,
     "rise_max_m": 2.0,
     "above_level_m": 0.5,
+    "blue_margin": 40,                 # a flooded region is water only if at least blue_share of it is drawn
+    "blue_share": 0.5,                 # with blue above red by blue_margin (the model draws all water navy)
     "structure_width_m": 8.0,          # width of piers, breakwaters and groynes mapped as lines without a width
     "grow_m": 30.0,
     "grow_above_m": 0.2,
@@ -209,7 +212,7 @@ def _level_gaps(mask, hgt, pack):
     return gaps[lab]
 
 
-def water_mask(height, render, origin, camera, osm, pack):
+def water_mask(height, render, drawn, origin, camera, osm, pack):
     """(mask, per-body report, rule counts)."""
     H, W = height.shape
     ox, oy = origin
@@ -240,9 +243,11 @@ def water_mask(height, render, origin, camera, osm, pack):
     del gi, ok, interior, zone
 
     smooth = _smooth(hgt, pack["step_m"])
+    d16 = drawn.astype(np.int16)
+    blue = d16[..., 2] - d16[..., 0] >= pack["blue_margin"]
     core = np.zeros((H, W), bool)
     bodies = []
-    counts = {"flood_px": 0, "step_edge_px": 0, "kept_px": 0, "structure_px": int((on_struct & finite).sum())}
+    counts = {"flood_px": 0, "step_edge_px": 0, "kept_px": 0, "not_blue_px": 0, "structure_px": int((on_struct & finite).sum())}
     for k in np.unique(body[body > 0]).tolist():
         sel = body == k
         samples = hgt[sel & deep]
@@ -258,14 +263,20 @@ def water_mask(height, render, origin, camera, osm, pack):
         keep[np.unique(lab[cand & deep & (np.abs(hgt - level) <= pack["seed_m"])])] = True
         keep[0] = False
         flood = keep[lab]
+        lab, n = ndi.label(flood)
+        size = np.bincount(lab.ravel(), minlength=n + 1)
+        share = np.bincount(lab.ravel(), weights=blue.ravel(), minlength=n + 1) / np.maximum(size, 1)
+        dry = (share < pack["blue_share"])[lab] & flood
+        flood &= ~dry
         beside = ndi.maximum_filter(np.where(flood, hgt, -np.inf), size=3)
         edge = sel & ~flood & (hgt <= beside + pack["above_level_m"]) & (hgt <= level + pack["rise_max_m"])
         core |= flood | edge
-        rec.update(level_m=round(level, 2), water_px=int((flood | edge).sum()),
+        rec.update(level_m=round(level, 2), water_px=int((flood | edge).sum()), not_blue_px=int(dry.sum()),
                    kept_px=int((sel & ~flood & ~edge).sum()))
         counts["flood_px"] += int(flood.sum())
         counts["step_edge_px"] += int(edge.sum())
         counts["kept_px"] += rec["kept_px"]
+        counts["not_blue_px"] += rec["not_blue_px"]
         bodies.append(rec)
 
     mask = core
@@ -302,7 +313,7 @@ def fill(drawn, render, height, origin, camera, osm, *, pack):
     H, W = height.shape
     if drawn.shape != (H, W, 3) or render.shape != (H, W, 3):
         raise ValueError("drawn, render and height must share H x W")
-    mask, bodies, counts = water_mask(height, render, origin, camera, osm, pack)
+    mask, bodies, counts = water_mask(height, render, drawn, origin, camera, osm, pack)
     final = drawn.copy()
     fade = pack["fade_px"]
     dist = ndi.distance_transform_edt(~mask) if mask.any() else np.full((H, W), np.inf)

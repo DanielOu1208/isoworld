@@ -40,6 +40,11 @@ def status(args):
                 pilot=None if not p else dict(passed=p['passed'], blocks={k: v['passed'] for k, v in p['blocks'].items()}, sheets=str(d / 'pilot'))), 0
 
 
+def submit(args):
+    from . import submit as S
+    return S.pilot(config.load(args.area)), 0
+
+
 def later(args): return dict(error=f'`isoworld {args.cmd}` is not built yet'), 3
 
 
@@ -50,13 +55,17 @@ def main(argv=None):
     ap.add_argument('--version', action='version', version=__version__)
     sub = ap.add_subparsers(dest='cmd', required=True)
     for name, fn, area in (('doctor', doctor, False), ('setup', setup, False), ('pilot', pilot, True), ('status', status, True),
-                           ('selftest', later, False), ('run', later, True), ('verify', later, True), ('submit', later, True)):
+                           ('submit', submit, True),
+                           ('selftest', later, False), ('run', later, True), ('verify', later, True)):
         sp = sub.add_parser(name, parents=[common], help=(fn.__doc__ or '').strip().split('\n')[0]); sp.set_defaults(fn=fn)
         if area: sp.add_argument('area', help='cities/<city>/<area>.toml (or a receipt for verify)')
     args = ap.parse_args(argv)
     try: out, code = args.fn(args)
     except config.ConfigError as e: out, code = dict(error=str(e)), 3
     except (pack.PackError, capture.CaptureError, draw.DrawError, host.Busy, subprocess.CalledProcessError) as e: out, code = dict(error=str(e)), 2
+    except Exception as e:
+        if type(e).__name__ != 'SubmitError': raise
+        out, code = dict(error=str(e)), 2
     if args.json: print(json.dumps(out))
     else: print(json.dumps(out, indent=1), file=sys.stderr if code else sys.stdout)
     return code

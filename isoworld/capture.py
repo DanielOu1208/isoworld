@@ -10,6 +10,7 @@ from . import frame, host, pack
 
 SW, SH = 2048, 1536
 MARGIN_TILES = 1                      # frame margin around the area: room for the context ring and shot alignment
+PATCH_MIN_PX = 256                    # hole pixels in a half-shot cell before it earns a second look
 ROOT_CAP_MONTH = int(os.environ.get('ISOWORLD_ROOT_CAP', 100))   # of Google's 1,000 free root requests a month
 
 
@@ -140,13 +141,14 @@ def compose(area, canvas):
 
 
 def patch_shots(area, canvas, hole):
-    """Half-size-offset shots over the holes of one canvas, for a second pass."""
+    """Offset shots over real holes of one canvas, for a second pass. Scattered pinholes (a few pixels where the mesh has
+    a crack) are not worth a Google request: a second pass never closed them (measured on Tokyo and Barcelona)."""
     conf = json.loads((capture_dir(area) / 'config.json').read_bytes()); out = set()
     if not hole.any(): return []
     ys, xs = np.nonzero(hole)
     for cy in range(int(ys.min()), int(ys.max()) + 1, SH // 2):
         for cx in range(int(xs.min()), int(xs.max()) + 1, SW // 2):
-            if hole[cy:cy + SH // 2, cx:cx + SW // 2].any():
+            if hole[cy:cy + SH // 2, cx:cx + SW // 2].sum() >= PATCH_MIN_PX:
                 out.add((canvas[0] + conf['cx'] + cx - SW // 4 - 256, canvas[1] + conf['cy'] + cy - SH // 4 - 192))
     return sorted(out)
 

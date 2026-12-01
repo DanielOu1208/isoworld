@@ -51,7 +51,7 @@ def overpass_query(bbox):
     parts = ['way["natural"="coastline"]' + b + ";"]
     for f in WATER_FILTERS + (STRUCTURE_FILTER,):
         parts += ["way" + f + b + ";", "relation" + f + b + ";"]
-    return "[out:json][timeout:180];(" + "".join(parts) + ");out tags geom;"
+    return "[out:json][timeout:180];(" + "".join(parts) + ");out body geom;"
 
 
 def fetch_raw(bbox, cache_path):
