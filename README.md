@@ -90,3 +90,9 @@ are free to fork this and draw anything you like with it; it just won't be liste
 - Cars and overhead wires are drawn as the render shows them; they are not cleaned yet.
 - The model repaints local colour in the Vancouver palette, and sharpens detail where Google's mesh is soft.
 - Two runs of the same tile differ slightly; that is the model, not an error.
+- Two areas of one city drawn by different people are not stitched to each other yet: the border between them
+  can show.
+- The model is loaded again for every block (about a minute each), and the smaller blocks at the right and bottom
+  edge of an area cost more per tile than full 3 x 3 blocks.
+- The maintainers cannot recompute the gate numbers of an upload, because they need Google's render, which is
+  never uploaded. They check where the tiles come from, and a person looks at the drawing.

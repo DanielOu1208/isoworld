@@ -4,7 +4,7 @@ If your computer has no NVIDIA card with 16 GB of memory, or it is a Mac and you
 tiles, rent a machine by the hour and run the same commands there. This page is for you or for your coding agent.
 
 We tested this on December 1, 2026 with one RTX 4090 at RunPod (Ubuntu 24.04 image, 90 GB disk, $0.89 an hour).
-The whole test cost under a dollar. Other providers work the same way as long as you get what the next section lists.
+The whole test (setup, self-test and a 16-tile area) took 31 minutes and cost $0.44. Other providers work the same way as long as you get what the next section lists.
 We have not tested them.
 
 ## What to rent
