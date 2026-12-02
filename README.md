@@ -7,8 +7,8 @@ model. You bring a GPU, a Google Map Tiles key and your time; we check the resul
 
 The project is free, non-commercial and has no ads. Built with Qwen.
 
-**Status: early.** The claim flow and the pilot (a few test blocks) work. The full draw, the receipt
-and the upload are not built yet.
+**Status: early.** Claiming, the pilot (a few test blocks), the whole-area draw and the upload work. One
+area can have at most 2,500 tiles for now.
 
 ## How contributing works
 
@@ -17,7 +17,9 @@ and the upload are not built yet.
 3. **Draw the pilot** (about 7 minutes a block) and submit it. Give [AGENTS.md](AGENTS.md) to a coding
    agent, or follow it yourself.
 4. **We compare it with Vancouver** and approve the full draw, or stop there.
-5. **Draw the whole area, submit it, and we publish it** on its own subdomain.
+5. **Draw the whole area** (`isoworld run`; it can be stopped and started again), **look at it** on your own
+   computer (`isoworld preview`) and **upload it** (`isoworld submit`). We check it and publish it on the
+   city's own subdomain.
 
 ## What you need
 
@@ -63,11 +65,15 @@ are free to fork this and draw anything you like with it; it just won't be liste
     isoworld setup      install style pack v1 (about 23 GB)
     isoworld selftest   does this machine draw the style? (4 to 35 minutes, no Google request)
     isoworld pilot      capture and draw the pilot blocks of an area
+    isoworld run        draw the whole area, once the pilot is approved
     isoworld preview    look at your finished tiles on your own computer, before anything is uploaded
+    isoworld submit     send the pilot, and later the finished area, to the maintainers
     isoworld status     where an area stands
 
 ## Licences
 
+- Our code in this repository: MIT ([LICENSE](LICENSE)). The licence covers the code only, not the model, the
+  drawings or anything of Google's.
 - Drawings: CC BY-NC-SA 4.0.
 - The model weights and our LoRA are under the Qwen Research License: non-commercial use only
   ([NOTICE.txt](NOTICE.txt), [the licence](LICENSES/Qwen-Research-License.txt)).

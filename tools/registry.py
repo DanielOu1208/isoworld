@@ -4,6 +4,11 @@
     registry.py claim --issue-json FILE [--comments-json FILE] [--comment-out FILE]
         Turn an approved claim issue into cities/<city>/<area>.toml and regenerate the index.
         FILE is the issue as the GitHub API returns it; the comments give the maintainers' /pilot line.
+    registry.py state --issue N --state pilot-approved|published [--comment-out FILE]
+        Move the area claimed in issue N to a later state (the pilot was approved; the area is live).
+    registry.py upload-grant --event FILE [--comment-out FILE]
+        FILE is a GitHub `issue_comment` event: the claim's contributor wrote `/upload <hash>`. If the pilot is approved,
+        write a signed grant that lets that computer upload the area for 72 hours (needs UPLOAD_SECRET in the environment).
     registry.py index       regenerate cities/index.json from the toml files
     registry.py check       validate every toml and check that cities/index.json is up to date
 
@@ -11,10 +16,15 @@ Standard library only. Exit codes as in SPEC.md: 0 ok, 1 refused or invalid, 3 b
 Every issue field is untrusted input: it is parsed and validated here, never passed to a shell.
 """
 import argparse
+import base64
+import hashlib
+import hmac
 import json
 import math
 import re
+import os
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -27,10 +37,12 @@ SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 LOGIN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 NUMBER = re.compile(r"^-?\d{1,4}(?:\.\d{1,7})?$")
 INTEGER = re.compile(r"^-?\d{1,4}$")
+UPLOAD = re.compile(r"^/upload ([0-9a-f]{64})\s*$")
+GRANT_HOURS = 72
 PILOT = re.compile(r"^/pilot((?:[ \t]+-?\d{1,4},-?\d{1,4})+)[ \t]*$", re.M)
 MAINTAINERS = {"OWNER", "MEMBER", "COLLABORATOR"}
 STATES = ("claimed", "pilot-approved", "published")
-MAX_TILES = 10_000          # the page suggests 100-500 and warns above 3,000
+MAX_TILES = 2_500           # a hard cap for now (Dec 1, 2026): about 28 hours on an RTX 5070 Ti; the page suggests 100-500
 MAX_SIDE = 200              # tiles along one side
 MAX_OFFSET = 300            # tiles east or west of the camera target (about 51 km)
 MAX_NORTH, MAX_SOUTH = 45, 95   # tiles: the camera's far plane ends 18 km north of the target, and ground 37 km south falls behind it
@@ -373,6 +385,63 @@ def approved_comment(d):
             "If any check fails, stop and report it in this issue. Never edit the pipeline to get past a check.")
 
 
+def set_state(number, state):
+    """The area claimed in this issue moves to `state`. States only move forward."""
+    d = next((o for o in load_all() if o["issue"] == number), None)
+    if not d:
+        raise Refused(f"no area is recorded for issue #{number}: approve the claim first")
+    now = d.get("state", "claimed")
+    if STATES.index(state) < STATES.index(now):
+        raise Refused(f"{key(d)} is already {now}")
+    d["state"] = state
+    return d
+
+
+def state_comment(d):
+    file = f"cities/{d['city']}/{d['area']}.toml"
+    n = (d["tiles"]["x1"] - d["tiles"]["x0"]) * (d["tiles"]["y1"] - d["tiles"]["y0"])
+    if d["state"] == "published":
+        return f"{d['name']} / {d['area']} is live. Thank you."
+    return (f"The pilot is approved: you can draw the whole area now ({n:,} tiles).\n\n"
+            f"1. `git pull`, so that `{file}` says `state = \"pilot-approved\"`.\n"
+            f"2. `isoworld run {file}`. It can be stopped and started again; it carries on where it stopped.\n"
+            f"3. `isoworld preview {file}` to look at the result on your own computer.\n"
+            f"4. `isoworld submit {file}` uploads the finished tiles to us.\n\n"
+            "If a check fails, report it here. Never edit the pipeline to get past a check.")
+
+
+def b64u(b):
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def upload_grant(event, secret, now=None):
+    """A signed grant for the contributor who commented `/upload <hash>` on their claim. Returns (area, grant, expiry)."""
+    comment, issue = event.get("comment") or {}, event.get("issue") or {}
+    m = UPLOAD.match(comment.get("body") or "")
+    if not m:
+        raise Refused("the comment must be `/upload` followed by the 64-character hash that `isoworld submit` writes")
+    d = next((o for o in load_all() if o["issue"] == issue.get("number")), None)
+    if not d:
+        raise Refused("no area is recorded for this issue")
+    login = (comment.get("user") or {}).get("login", "")
+    if not LOGIN.match(login) or login.lower() != d["contributor"].lower():
+        raise Refused(f"only @{d['contributor']}, who claimed {key(d)}, can upload it")
+    if d.get("state", "claimed") == "claimed":
+        raise Refused(f"the pilot for {key(d)} is not approved yet, so there is nothing to upload")
+    if not secret:
+        raise Refused("uploads are not set up in this repository (no UPLOAD_SECRET)")
+    exp = int(now or time.time()) + GRANT_HOURS * 3600
+    payload = b64u(json.dumps({"v": 1, "city": d["city"], "area": d["area"], "issue": d["issue"], "login": d["contributor"],
+                               "rect": list(rect_of(d)), "h": m[1], "exp": exp}, separators=(",", ":")).encode())
+    return d, payload + "." + b64u(hmac.new(secret.encode(), payload.encode(), hashlib.sha256).digest()), exp
+
+
+def grant_comment(d, grant, exp, h):
+    until = time.strftime("%B %-d, %H:%M UTC", time.gmtime(exp))
+    return (f"Upload opened for {key(d)} until {until}. `isoworld submit` picks this up by itself.\n\n"
+            f"<!-- isoworld-grant {h} {grant} -->")
+
+
 def refused_comment(reason):
     return (f"This claim could not be recorded: {reason}\n\n"
             "Edit the issue (or a maintainer fixes the `/pilot` comment), then a maintainer adds the "
@@ -431,6 +500,13 @@ def main(argv=None):
     c.add_argument("--issue-json", required=True)
     c.add_argument("--comments-json")
     c.add_argument("--comment-out", help="write the comment for the issue (markdown) here")
+    st = sub.add_parser("state", help="move a claimed area to pilot-approved or published")
+    st.add_argument("--issue", type=int, required=True)
+    st.add_argument("--state", choices=STATES[1:], required=True)
+    st.add_argument("--comment-out", help="write the comment for the issue (markdown) here")
+    up = sub.add_parser("upload-grant", help="answer an /upload comment with a signed grant")
+    up.add_argument("--event", required=True, help="the issue_comment event (GITHUB_EVENT_PATH)")
+    up.add_argument("--comment-out", help="write the comment for the issue (markdown) here")
     sub.add_parser("index", help="regenerate cities/index.json")
     sub.add_parser("check", help="validate every area file and the index")
     try:
@@ -452,6 +528,21 @@ def main(argv=None):
             write_index(load_all())
             message = approved_comment(d)
             result.update(area=key(d), file=rel(path), pilot=d["pilot"]["blocks"])
+        elif a.cmd == "state":
+            d = set_state(a.issue, a.state)
+            path = write_area(d)
+            write_index(load_all())
+            message = state_comment(d)
+            result.update(area=key(d), file=rel(path), state=d["state"])
+        elif a.cmd == "upload-grant":
+            try:
+                [event] = read_json_values(a.event)
+            except (OSError, ValueError) as e:
+                print(f"cannot read the event: {e}", file=sys.stderr)
+                return 3
+            d, grant, exp = upload_grant(event, os.environ.get("UPLOAD_SECRET", ""))
+            message = grant_comment(d, grant, exp, UPLOAD.match(event["comment"]["body"])[1])
+            result.update(area=key(d), expires=exp)
         elif a.cmd == "index":
             areas = load_all()
             write_index(areas)
@@ -466,9 +557,9 @@ def main(argv=None):
         print(f"ok: {result}", file=sys.stderr)
     except Refused as e:
         result.update(ok=False, reason=str(e))
-        message, code = refused_comment(e), 1
+        message, code = (refused_comment(e) if a.cmd == "claim" else f"Upload not opened: {e}" if a.cmd == "upload-grant" else f"This could not be recorded: {e}"), 1
         print(f"refused: {e}", file=sys.stderr)
-    if a.cmd == "claim" and a.comment_out:
+    if a.cmd in ("claim", "state", "upload-grant") and a.comment_out:
         Path(a.comment_out).write_text(message + "\n", encoding="utf-8")
     if a.json:
         print(json.dumps(result))

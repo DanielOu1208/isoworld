@@ -2,7 +2,7 @@
  "schema": 1,
  "cities": [
   {"city": "barcelona", "name": "Barcelona", "camera": [41.387, 2.17], "areas": [
-   {"area": "port", "tiles": [1, -2, 12, 5], "state": "claimed", "issue": 1, "contributor": "DanielOu1208"}
+   {"area": "port", "tiles": [1, -2, 12, 5], "state": "pilot-approved", "issue": 1, "contributor": "DanielOu1208"}
   ]}
  ]
 }

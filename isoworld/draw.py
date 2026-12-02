@@ -28,18 +28,26 @@ def soften(rgb, store_px):
     return out
 
 
-def prep_new(job, render, ring):
-    """Inputs for a canvas where nothing is drawn yet: the middle is NEW, the ring is FREE (sampled as context, thrown away)."""
+def prep(job, render, labels, drawn=None):
+    """Inputs for one canvas. labels says what each pixel is: NEW (to draw), PINNED (already drawn: `drawn` holds it,
+    the sampler keeps it and stitches the new drawing to it inside a band along the shared edge) or FREE (sampled as
+    context, thrown away). Returns the softened render."""
     p = pack.load(); s = p['settings']; job.mkdir(parents=True, exist_ok=True)
     sys.path.insert(0, str(pack.REPO / 'vendor/v2'))
     from masks import make_permissions
+    perm = make_permissions(labels, np.ones(labels.shape, bool), None, s['margin'], s['context'])
+    soft = soften(render, p['canvas']['store_px']); base = soft
+    if drawn is not None: base = soft.copy(); pinned = labels == PINNED; base[pinned] = drawn[pinned]      # elsewhere the base is only a placeholder
+    for name, a in (('labels.npy', perm.labels), ('write.npy', perm.write), ('immutable.npy', perm.immutable), ('render.npy', soft), ('base.npy', base)):
+        np.save(job / name, a)
+    return soft
+
+
+def prep_new(job, render, ring):
+    """A canvas where nothing is drawn yet: the middle is NEW, the ring is FREE."""
     h, w = render.shape[:2]
     labels = np.full((h, w), FREE, np.uint8); labels[ring:h - ring, ring:w - ring] = NEW
-    perm = make_permissions(labels, np.ones((h, w), bool), None, s['margin'], s['context'])
-    soft = soften(render, p['canvas']['store_px'])
-    for name, a in (('labels.npy', perm.labels), ('write.npy', perm.write), ('immutable.npy', perm.immutable), ('render.npy', soft), ('base.npy', soft)):
-        np.save(job / name, a)                    # nothing is pinned, so the base is only a placeholder
-    return soft
+    return prep(job, render, labels)
 
 
 def run(job):

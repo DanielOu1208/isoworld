@@ -2,6 +2,8 @@
 name = "isoworld"
 version = "0.1.0"
 description = "Draw a city in the Isoworld style with one locked pipeline"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE.txt"]
 requires-python = ">=3.12,<3.13"
 dependencies = ["numpy>=2,<3", "pillow>=11", "scipy>=1.14"]
 

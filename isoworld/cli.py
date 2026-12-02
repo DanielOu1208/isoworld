@@ -25,7 +25,12 @@ def doctor(_):
     except pack.PackError as e: add('style_pack', False, str(e), 'run `isoworld setup`')
     need_gb = 25 if checks[-1]['ok'] else 60          # the installed model is 23 GB of the 60
     free = host.free_gib(pack.home()); add('disk', free >= need_gb, f'{free:.0f} GiB free in {pack.home()}', f'at least {need_gb} GB free is needed' + ('' if need_gb < 60 else ' (the model alone is 23 GB)'))
-    add('browser', (pack.REPO / 'renderer/node_modules/playwright').exists(), 'renderer dependencies', 'run `isoworld setup`')
+    if not (pack.REPO / 'renderer/node_modules/playwright').exists(): add('browser', False, 'renderer dependencies are not installed', 'run `isoworld setup`')
+    else:                                    # start the capture browser once and ask what draws its 3D
+        try: gl = json.loads(subprocess.run(['node', 'scripts/gl_check.mjs'], cwd=pack.REPO / 'renderer', capture_output=True, text=True, timeout=120).stdout.strip().splitlines()[-1])
+        except (OSError, ValueError, IndexError, subprocess.TimeoutExpired) as e: gl = dict(webgl2=False, error=str(e) or type(e).__name__)
+        add('browser', gl.get('webgl2'), gl.get('renderer', gl.get('error', 'no WebGL 2')) + (' (software rendering: the capture works but is slow)' if gl.get('software') else ''),
+            'the capture browser cannot start or has no WebGL 2. On a fresh Linux machine run `npx playwright install-deps chromium` in renderer/ (needs root), then `isoworld setup`')
     from . import selftest as S
     st = S.last(); add('selftest', st and st['passed'], 'passed' if st and st['passed'] else 'failed' if st else 'not run yet', 'run `isoworld selftest` (4 minutes on an NVIDIA card, 35 on a Mac; no Google request)')
     need = [c for c in checks if not c['ok'] and c['check'] != 'gh']
@@ -42,15 +47,27 @@ def pilot(args):
 
 
 def status(args):
+    from . import run as R
     a = config.load(args.area); d = a.dir
     pj = d / 'pilot/pilot.json'; p = json.loads(pj.read_text()) if pj.exists() else None
-    return dict(city=a.city, area=a.area, tiles=a.tiles, pilot_blocks=[list(b) for b in a.pilot], work=str(d),
-                pilot=None if not p else dict(passed=p['passed'], blocks={k: v['passed'] for k, v in p['blocks'].items()}, sheets=str(d / 'pilot'))), 0
+    return dict(city=a.city, area=a.area, tiles=a.tiles, state=a.state, pilot_blocks=[list(b) for b in a.pilot], work=str(d),
+                pilot=None if not p else dict(passed=p['passed'], blocks={k: v['passed'] for k, v in p['blocks'].items()}, sheets=str(d / 'pilot')),
+                run=R.progress(a)), 0
+
+
+def run(args):
+    """Draw the whole area. Only after the pilot is approved. Stop it any time; it carries on where it stopped."""
+    from . import run as R
+    r = R.run(config.load(args.area), pack.say)
+    return {k: v for k, v in r.items() if k not in ('tile_sha256', 'blocks')}, 0 if r['passed'] else 1
 
 
 def submit(args):
+    """Send your work to the maintainers: the pilot first; once the whole area is drawn, the area."""
     from . import submit as S
-    return S.pilot(config.load(args.area)), 0
+    a = config.load(args.area)
+    if a.state != 'claimed' and (a.dir / 'run' / 'run.json').exists(): return S.area(a, pack.say), 0
+    return S.pilot(a), 0
 
 
 def selftest(_):
@@ -68,7 +85,15 @@ def preview(args):
     return dict(preview=str(folder / 'index.html'), tiles=n), 0
 
 
-def later(args): return dict(error=f'`isoworld {args.cmd}` is not built yet'), 3
+def verify(args):
+    """Maintainers: check an uploaded area (a folder with run.json and tiles/) and write a page to look at it."""
+    from . import verify as V, preview as P
+    r = V.check(args.area)
+    run = json.loads((Path(args.area) / 'run.json').read_text()) if (Path(args.area) / 'run.json').exists() else None
+    if run and r.get('tiles'):
+        folder = P.build_upload(args.area, run['city'], run['area'], run['tiles']); r['preview'] = str(folder / 'index.html')
+        if args.serve: P.serve(folder, args.port)
+    return r, 0 if r['passed'] else 1
 
 
 def main(argv=None):
@@ -79,17 +104,18 @@ def main(argv=None):
     sub = ap.add_subparsers(dest='cmd', required=True)
     for name, fn, area in (('doctor', doctor, False), ('setup', setup, False), ('pilot', pilot, True), ('status', status, True),
                            ('submit', submit, True), ('selftest', selftest, False), ('preview', preview, True),
-                           ('run', later, True), ('verify', later, True)):
+                           ('run', run, True), ('verify', verify, True)):
         sp = sub.add_parser(name, parents=[common], help=(fn.__doc__ or '').strip().split('\n')[0]); sp.set_defaults(fn=fn)
-        if area: sp.add_argument('area', help='cities/<city>/<area>.toml (or a receipt for verify)')
-        if name == 'preview':
-            sp.add_argument('--port', type=int, default=8765); sp.add_argument('--no-serve', action='store_true', help='only write the page; open its index.html yourself')
+        if area: sp.add_argument('area', help='cities/<city>/<area>.toml (for verify: the folder of an uploaded area)')
+        if name in ('preview', 'verify'): sp.add_argument('--port', type=int, default=8765)
+        if name == 'preview': sp.add_argument('--no-serve', action='store_true', help='only write the page; open its index.html yourself')
+        if name == 'verify': sp.add_argument('--serve', action='store_true', help='serve the page on 127.0.0.1 after the check')
     args = ap.parse_args(argv)
     try: out, code = args.fn(args)
     except config.ConfigError as e: out, code = dict(error=str(e)), 3
     except (pack.PackError, capture.CaptureError, draw.DrawError, host.Busy, subprocess.CalledProcessError) as e: out, code = dict(error=str(e)), 2
     except Exception as e:
-        if type(e).__name__ not in ('SubmitError', 'PreviewError'): raise
+        if type(e).__name__ not in ('SubmitError', 'PreviewError', 'RunError'): raise
         out, code = dict(error=str(e)), 2
     if args.json: print(json.dumps(out))
     else: print(json.dumps(out, indent=1), file=sys.stderr if code else sys.stdout)

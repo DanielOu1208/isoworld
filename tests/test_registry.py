@@ -206,3 +206,54 @@ def test_repo_registry_is_valid(monkeypatch):
     """The real cities/ folder, as CI checks it."""
     monkeypatch.setattr(registry, "CITIES", ROOT / "cities")
     assert registry.main(["check"]) == 0
+
+
+# ---------------------------------------------------------------- pilot approval and upload grants
+
+H = "ab" * 32
+
+
+def upload_event(login="ana-b", number=12, text=f"/upload {H}"):
+    return {"issue": {"number": number}, "comment": {"body": text, "user": {"login": login}}}
+
+
+def approve_pilot():
+    d = registry.set_state(12, "pilot-approved")
+    registry.write_area(d)
+    return d
+
+
+def test_pilot_approval_sets_the_state_and_never_moves_back(cities):
+    record(issue())
+    approve_pilot()
+    assert 'state = "pilot-approved"' in (cities / "barcelona" / "port.toml").read_text()
+    assert registry.set_state(12, "published")["state"] == "published"
+    registry.write_area(registry.set_state(12, "published"))
+    with pytest.raises(registry.Refused, match="already published"):
+        registry.set_state(12, "pilot-approved")
+    with pytest.raises(registry.Refused, match="no area"):
+        registry.set_state(99, "pilot-approved")
+
+
+def test_claim_cannot_be_larger_than_the_cap():
+    with pytest.raises(registry.Refused, match="over the limit of 2,500"):
+        registry.claim(issue(x0="0", x1="51", y0="0", y1="50"), PILOT)
+
+
+def test_upload_grant_is_signed_for_the_contributor_only(cities):
+    import base64, hashlib, hmac
+    record(issue())
+    with pytest.raises(registry.Refused, match="not approved yet"):
+        registry.upload_grant(upload_event(), "s3cret")
+    approve_pilot()
+    d, grant, exp = registry.upload_grant(upload_event(login="Ana-B"), "s3cret", now=1000)      # logins ignore case
+    payload, sig = grant.split(".")
+    assert base64.urlsafe_b64decode(sig + "=") == hmac.new(b"s3cret", payload.encode(), hashlib.sha256).digest()
+    got = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    assert got == {"v": 1, "city": "barcelona", "area": "port", "issue": 12, "login": "ana-b", "rect": [8, 1, 20, 9], "h": H, "exp": 1000 + 72 * 3600}
+    for event, why in ((upload_event(login="mallory"), "only @ana-b"), (upload_event(number=13), "no area"),
+                       (upload_event(text="/upload abc"), "64-character hash"), (upload_event(text=f"/upload {H}\n/upload {H}"), "64-character hash")):
+        with pytest.raises(registry.Refused, match=why):
+            registry.upload_grant(event, "s3cret")
+    with pytest.raises(registry.Refused, match="not set up"):
+        registry.upload_grant(upload_event(), "")

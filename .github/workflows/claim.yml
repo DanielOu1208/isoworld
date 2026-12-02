@@ -1,5 +1,6 @@
 # When a maintainer adds the label `approved` to a claim issue, record the claim:
 # validate it, write cities/<city>/<area>.toml, regenerate cities/index.json, commit, and comment.
+# When a maintainer adds the label `pilot-approved`, the area's state changes and its contributor may draw all of it.
 # Issue text is untrusted: it is fetched into a file and read by tools/registry.py, never put in a shell command.
 name: Record an approved claim
 
@@ -73,3 +74,57 @@ jobs:
       - name: Take the label off so it can be added again
         if: always() && (steps.claim.outputs.code != '0' || steps.commit.outcome == 'failure')
         run: gh issue edit "$NUMBER" --repo "$REPO" --remove-label approved
+
+  pilot:
+    if: github.event.label.name == 'pilot-approved' && contains(github.event.issue.labels.*.name, 'claim')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Mark the area pilot-approved
+        id: state
+        run: |
+          set +e
+          python tools/registry.py state --issue "$NUMBER" --state pilot-approved --comment-out "$RUNNER_TEMP/comment.md"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Commit
+        id: commit
+        if: steps.state.outputs.code == '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cities
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "Pilot approved: #$NUMBER"
+            git push
+          fi
+
+      - name: Comment on the issue
+        if: always()
+        env:
+          COMMIT: ${{ steps.commit.outcome }}
+        run: |
+          body="$RUNNER_TEMP/comment.md"
+          if [ "$COMMIT" = "failure" ] || [ ! -s "$body" ]; then
+            printf 'The approval could not be recorded because of an error in the workflow. A maintainer will look at the run: %s\n' \
+              "$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID" > "$body"
+          fi
+          gh issue comment "$NUMBER" --repo "$REPO" --body-file "$body"
+
+      - name: Take the label off so it can be added again
+        if: always() && (steps.state.outputs.code != '0' || steps.commit.outcome == 'failure')
+        run: gh issue edit "$NUMBER" --repo "$REPO" --remove-label pilot-approved

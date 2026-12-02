@@ -63,7 +63,7 @@ all-zero pixel meaning "no geometry here" (a hole).
 Unknown keys are an error. One optional top-level key: `state = "pilot-approved"` or `"published"`, set by
 the maintainers as the area moves on; without it the area is `claimed`. `tools/registry.py` writes the
 file on approval (`claim`), validates every file (`check`, in CI) and regenerates the index (`index`).
-Limits: at most 10,000 tiles and 200 tiles a side, within 300 tiles east or west, 45 north and 95 south of the camera target (the camera's depth range); 1 to 6 pilot
+Limits: at most 2,500 tiles (a hard cap for now) and 200 tiles a side, within 300 tiles east or west, 45 north and 95 south of the camera target (the camera's depth range); 1 to 6 pilot
 blocks that do not overlap. No two areas may cover the same ground, in the same city or across cities.
 
 `cities/index.json` is generated from the toml files (never edited by hand) and is what the contribute
@@ -90,9 +90,12 @@ sorted by slug.
     isoworld preview AREA.toml      cut the finished blocks into tiles and serve a pan-and-zoom page on 127.0.0.1
     isoworld pilot AREA.toml        capture and draw only the pilot blocks, fill water, run the gates,
                                     write contact sheets and pilot.json
-    isoworld run AREA.toml          the whole area (after the pilot is approved)
-    isoworld verify RECEIPT.json    check a receipt against the style pack and the code
-    isoworld submit AREA.toml       post the pilot or the finished area to the claim issue / upload link
+    isoworld run AREA.toml          the whole area; refuses until the area file says `state = "pilot-approved"`.
+                                    Resumes where it stopped. Exit 1 when a block failed the gates
+    isoworld submit AREA.toml       the pilot as a draft pull request; once `run` has finished, the final tiles and
+                                    the receipt to the maintainers' upload service
+    isoworld verify FOLDER          (maintainers) check an uploaded area, fetched with tools/intake.py: claim, pack,
+                                    code commit, self-test, every tile against the receipt; writes check.json and a page
     isoworld status AREA.toml       where the area stands
 
 ## Work folder
@@ -109,8 +112,12 @@ sorted by slug.
         meta.json                      {"origin": [px_x, px_y] of the array's top-left pixel in city pixels,
                                         "box": [x0, y0, x1, y1] the part that will be published, in city pixels}
     work/<city>/<area>/pilot/          contact sheets (drawing only) and pilot.json
-    work/<city>/<area>/tiles/          finished 1024 px tiles
-    work/<city>/<area>/receipt.json
+    work/<city>/<area>/run/<bx>_<by>/  one block of the whole-area draw: block.json (timings), final.json (water, gates)
+    work/<city>/<area>/run/run.json    the receipt: pack, code commit, machine and its self-test, gate results,
+                                       and the sha256 of every final tile
+    work/<city>/<area>/tiles/drawn/    the model's drawing, 1024 px PNG tiles
+    work/<city>/<area>/tiles/final/    after the water fill, lossless WebP: what `submit` uploads
+    work/<city>/<area>/upload/         the upload grant of this computer and the service's answer
 
 A pilot block is a 4096 px canvas: the 3 x 3 tiles (3072 px) plus a 512 px ring that the sampler needs
 as context and that is thrown away.
@@ -130,6 +137,23 @@ as context and that is thrown away.
   bridges) one fixed rule decides; what it gets wrong is listed in the docs, not fixed by hand.
 - Same inputs give byte-identical outputs. `report` carries the measured level of every water body,
   the share of the canvas filled, and counts for each rule that fired.
+
+## The whole-area draw: `isoworld/run.py`
+
+The area is cut into blocks of up to 3 x 3 tiles on a grid that starts at the area's top-left tile, and drawn row by
+row. A block's canvas is the block plus the 512 px ring. Tiles of the area that are already drawn and fall in the ring
+are PINNED: the sampler keeps them and may only repaint a 192 px band of them along the edge they share with the new
+block, where the new drawing is cut into the old one along the least visible seam (`vendor/v2/masks.py`). Everything
+else in the ring is context and is thrown away. So a block is joined to its left and upper neighbours as it is drawn.
+
+A block is finished once its right and lower neighbours are drawn (after that nothing repaints it): its water is
+filled, its tiles are judged by the gates and written to `tiles/final/`. A failed block is recorded and the draw goes
+on; it stops early only when three or more blocks, and more than half of those checked, have failed. The pilot blocks
+are drawn again as part of the area, so that every tile comes from the same plan.
+
+Capture is one shot grid for the whole area, 120 shots a renderer session (one Google root request each), then one
+second pass over the places that still have holes. Everything resumes: shots, drawn blocks and finished blocks on disk
+are not made again. `run.json` holds no file paths and nothing of Google's.
 
 ## Gates: `isoworld/gates.py`
 
@@ -159,6 +183,16 @@ Repository `DanielOu1208/isoworld` (set once in `web/contribute/config.js` and n
   The issue author is the contributor. Only `/pilot` lines from the repository's owner, members or
   collaborators count; the last one wins. On a refusal it comments why and takes the label off, so a
   maintainer adds it again after the fix. Runs one at a time (`concurrency`).
+- The same workflow, label `pilot-approved`: `tools/registry.py state` sets `state = "pilot-approved"` in the area
+  file, regenerates the index and tells the contributor to draw the whole area. Only then does `isoworld run` start.
+- `.github/workflows/upload.yml` and `upload/` (a Cloudflare Worker at `upload.isoworld.xyz` in front of a private R2
+  bucket): how a finished area reaches us. `isoworld submit` makes a random secret and comments `/upload <sha256 of
+  it>` on the claim issue. The workflow checks that the comment's author is the claim's contributor and that the
+  pilot is approved, and answers with a grant: the area, its rectangle, that hash and an expiry (72 hours), signed
+  with a secret that only the workflow and the Worker hold. The Worker accepts a request that carries the grant and
+  the secret behind the hash. It stores only `run.json` and `tiles/<x>_<y>.webp` inside the granted rectangle, each
+  with its sha256 (R2 refuses bytes that do not match) and at most 8 MB. `finish` checks every tile against
+  `run.json`. No GitHub token is ever sent to the Worker, and nothing in the bucket is public.
 - `.github/workflows/check.yml`: on every push and pull request, `tools/registry.py check`, pytest and
   `node --test tests/projection.test.mjs`.
 - The agent text names the repository, the area file and `AGENTS.md`, and nothing else: the runbook

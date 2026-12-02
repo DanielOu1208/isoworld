@@ -8,7 +8,7 @@ import { toPx, ground, tileQuad, snap, quadsOverlap, TILE, MPP } from "./project
 const SECONDS_PER_TILE = 38;          // 16 GB RTX 5070 Ti, measured
 const DOLLARS_PER_TILE = 0.01;        // rented RTX 4090
 const TILE_KM2 = (TILE * MPP / 1000) * (TILE * MPP / 1000 / Math.sin(Math.PI / 6));
-const MAX_TILES = 10000, MAX_SIDE = 200, MAX_OFFSET = 300, MAX_NORTH = 45, MAX_SOUTH = 95;     // as in tools/registry.py
+const MAX_TILES = 2500, MAX_SIDE = 200, MAX_OFFSET = 300, MAX_NORTH = 45, MAX_SOUTH = 95;     // as in tools/registry.py
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const COLOURS = { mine: "#ffb547", claimed: "#ff8f8f", "pilot-approved": "#c9a6ff", published: "#7fe0a0" };
@@ -246,9 +246,9 @@ box.addEventListener("pointermove", (e) => {
 });
 box.addEventListener("pointerup", (e) => {
   if (!dragFrom) return;
-  const p = map.mouseEventToLatLng(e);
-  setCorners([dragFrom, [p.lat, p.lng]]);
+  const p = map.mouseEventToLatLng(e), from = dragFrom;
   dragFrom = null;
+  setCorners([from, [p.lat, p.lng]]);
   setDrawing(false);
 });
 
@@ -262,13 +262,45 @@ function setCorners(corners) {
 for (const k of ["x0", "y0", "x1", "y1"]) fields[k].addEventListener("change", () => {
   const r = ["x0", "y0", "x1", "y1"].map((k) => Math.round(Number(fields[k].value)));
   if (!state.camera || r.some((v) => !Number.isFinite(v)) || r[2] <= r[0] || r[3] <= r[1]) return render();
-  state.corners = [ground(...state.camera, (r[0] + 0.01) * TILE, (r[1] + 0.01) * TILE), ground(...state.camera, (r[2] - 0.01) * TILE, (r[3] - 0.01) * TILE)];
-  state.rect = r;
+  const c = capRect(r, true, true);
+  state.capped = !!c;
+  state.rect = c || r;
+  state.corners = cornersOf(state.rect);
   render();
 });
 
+function cornersOf(r) {         // a point inside each corner tile
+  return [ground(...state.camera, (r[0] + 0.01) * TILE, (r[1] + 0.01) * TILE), ground(...state.camera, (r[2] - 0.01) * TILE, (r[3] - 0.01) * TILE)];
+}
+
+// One area holds at most MAX_TILES tiles. A bigger rectangle is cut back towards the corner the drag started from,
+// keeping its shape. Returns the smaller rectangle, or null when it already fits.
+function capRect([x0, y0, x1, y1], fromWest, fromNorth) {
+  const w = x1 - x0, h = y1 - y0;
+  if (w * h <= MAX_TILES) return null;
+  let w2 = Math.min(w, Math.max(1, Math.floor(w * Math.sqrt(MAX_TILES / (w * h)))));
+  let h2 = Math.min(h, Math.floor(MAX_TILES / w2));
+  if (h2 < 1) { h2 = 1; w2 = MAX_TILES; }
+  return [fromWest ? x0 : x1 - w2, fromNorth ? y0 : y1 - h2, fromWest ? x0 + w2 : x1, fromNorth ? y0 + h2 : y1];
+}
+
 function resnap() {
-  state.rect = state.corners && state.camera ? snap(...state.camera, ...state.corners) : null;
+  let r = state.corners && state.camera ? snap(...state.camera, ...state.corners) : null;
+  const [a, b] = state.corners || [];
+  const c = r && capRect(r, a[1] <= b[1], a[0] >= b[0]);
+  state.capped = !!c;
+  if (c) {
+    r = c;
+    if (!dragFrom) {                 // the drag is over: the cut rectangle is the selection from here on
+      state.corners = cornersOf(r);
+      if (!state.city && state.cameraAuto) {          // a new city's camera sits in the middle of what is kept
+        state.camera = centre(state.corners);
+        r = snap(...state.camera, ...state.corners);
+        r = capRect(r, true, true) || r;
+      }
+    }
+  }
+  state.rect = r;
   render();
 }
 
@@ -381,8 +413,8 @@ function render() {
   size.className = "hint";
   if (n < 100) size.textContent = "A bit small. 100 to 500 tiles makes a good first area.";
   else if (n <= 500) { size.textContent = "A good size for a first area."; size.classList.add("ok"); }
-  else if (n <= 3000) size.textContent = "Large for a first area. A city is drawn in pieces: start with 100 to 500 tiles, then claim the next piece beside it.";
-  else { size.textContent = "A very long draw. A city is drawn in pieces: start with 100 to 500 tiles, then claim the next piece beside it."; size.classList.add("warn"); }
+  else size.textContent = "Large for a first area. A city is drawn in pieces: start with 100 to 500 tiles, then claim the next piece beside it.";
+  if (state.capped) { size.textContent = `One area can have at most ${MAX_TILES.toLocaleString()} tiles for now, so the rectangle stops there. A city is drawn in pieces: claim the next piece beside it later.`; size.classList.add("warn"); }
 
   const p = problems();
   $("problem").hidden = !p.length;

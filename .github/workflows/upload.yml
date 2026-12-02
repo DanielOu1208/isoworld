@@ -1,0 +1,46 @@
+# When the contributor of a claim comments `/upload <hash>` on it, answer with a signed upload grant.
+# `isoworld submit` writes that comment and reads the answer; the upload Worker (upload/) checks the grant.
+# The comment is untrusted: it is read from the event file by tools/registry.py, never put in a shell command.
+name: Open an upload
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  grant:
+    if: ${{ !github.event.issue.pull_request && startsWith(github.event.comment.body, '/upload ') && contains(github.event.issue.labels.*.name, 'claim') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write        # the answer
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Check the claim and sign the grant
+        env:
+          UPLOAD_SECRET: ${{ secrets.UPLOAD_SECRET }}
+        run: |
+          set +e
+          python tools/registry.py upload-grant --event "$GITHUB_EVENT_PATH" --comment-out "$RUNNER_TEMP/comment.md"
+          exit 0
+
+      - name: Answer on the issue
+        if: always()
+        run: |
+          body="$RUNNER_TEMP/comment.md"
+          if [ ! -s "$body" ]; then
+            printf 'The upload could not be opened because of an error in the workflow. A maintainer will look at the run: %s\n' \
+              "$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID" > "$body"
+          fi
+          gh issue comment "$NUMBER" --repo "$REPO" --body-file "$body"

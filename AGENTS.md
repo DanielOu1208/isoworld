@@ -12,7 +12,7 @@ The maintainers check every submission and host the tiles.
 2. **There are no style settings.** Do not look for flags that change the look, the model, the prompt,
    the camera or the colours. There are none, on purpose.
 3. **Google's renders never leave the machine.** Everything under `work/` except `pilot/*.jpg`,
-   `pilot/pilot.json`, the finished tiles and the receipt is private. Never upload, commit or paste
+   `pilot/pilot.json`, the finished tiles (`tiles/final/`) and the receipt (`run/run.json`) is private. Never upload, commit or paste
    anything from `work/**/capture`, `work/**/blocks` or `work/**/private`.
 4. **Only the human supplies** the Google Map Tiles API key, the GitHub login, and approval for any
    spending (renting a GPU, for example). Ask for them; never invent or borrow them. Never print the key.
@@ -71,10 +71,32 @@ never install a different PyTorch by hand.
    claim issue which blocks failed.
 
 5. **Wait for the maintainers.** They compare the pilot with Vancouver tiles and either approve the
-   full draw in the claim issue or stop it there. Do not start the full draw before that.
+   full draw in the claim issue or stop it there. Do not start the full draw before that: `isoworld run`
+   refuses until the area file says `state = "pilot-approved"` (`git pull` after the approval).
 
-6. **Full draw, receipt, upload.** `isoworld run`, then `isoworld submit` again. (Not built yet in
-   this version: stop after the pilot.)
+6. **Draw the whole area.** Tell the human how long it will take before you start: tiles x 40 seconds on
+   an RTX 5070 Ti, tiles x 9 minutes on a Mac. Run it where it survives a closed terminal (`tmux`, for
+   example):
+
+       uv run isoworld run cities/<city>/<area>.toml --json
+
+   It captures the area (about 5 seconds a shot), then draws it in blocks of 3 x 3 tiles, each joined to
+   the blocks already drawn. It can be stopped at any time; the same command carries on where it stopped
+   and repeats nothing. `uv run isoworld status cities/<city>/<area>.toml --json` shows the progress.
+   Exit 0: every tile passed. Exit 1: some tiles failed the checks; do not redraw or edit them. Either way
+   the tiles are in `work/<city>/<area>/tiles/final/`.
+
+7. **Look, then upload.** `uv run isoworld preview cities/<city>/<area>.toml` shows the whole area on
+   this computer. Then:
+
+       uv run isoworld submit cities/<city>/<area>.toml --json
+
+   It comments `/upload ...` on the claim issue as the contributor, waits about a minute for the answer,
+   uploads the final tiles and the receipt, and notes the result on the issue. Only the finished tiles
+   and `run.json` leave the machine. Running it again sends only what is missing. If the checks failed,
+   submit anyway and say so in the issue; the maintainers decide.
+
+8. **Wait again.** The maintainers check the upload and publish the area. Nothing more to do.
 
 ## When something goes wrong
 
