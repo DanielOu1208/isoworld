@@ -315,7 +315,39 @@ function fitStats() {
 }
 addEventListener("resize", fitStats);
 
+// A rectangle drawn without a search still gets its names from the bundled city list. The city is the largest place
+// whose reach covers the rectangle (a big city reaches further than a small one), so a suburb is named after its
+// metropolis; the area is the suburb, or else where the rectangle lies in the city. Both stay guesses until the
+// contributor types.
+function placesAround(at) {
+  let big = null, near = null, score = Infinity;
+  for (const p of places || []) {
+    if (Math.abs(p.lat - at[0]) > 1.2 || Math.abs(p.lon - at[1]) > 3) continue;
+    const d = Math.hypot(...enuKm(at, [p.lat, p.lon])), reach = 4 * (p.pop / 50) ** 0.4;      // km; pop is in thousands: 50,000 people reach 4 km, 10 million 33 km
+    if (d < reach && (!big || p.pop > big.pop)) big = { ...p, reach };
+    if (d < Math.max(reach * 1.5, 12) && d / reach < score) { near = { ...p, reach }; score = d / reach; }
+  }
+  return [big || near, near];
+}
+
+function guessNames() {
+  if (state.city || claim || !state.rect || !state.corners) return;
+  const open = (f) => !f.value || f.dataset.guess === "1";
+  if (!open(fields.name) && !open(fields.area)) return;
+  const at = centre(state.corners), [city, near] = placesAround(at);
+  if (!city) return;
+  if (open(fields.name)) { nameCity(city.name, false); fields.name.dataset.guess = "1"; }
+  if (open(fields.area)) {
+    const [east, south] = enuKm([city.lat, city.lon], at);
+    const compass = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"];
+    fields.area.value = near.name !== city.name ? slugify(near.name)
+      : Math.hypot(east, south) < city.reach * 0.3 ? "centre" : compass[(Math.round(Math.atan2(-south, east) / (Math.PI / 4)) + 8) % 8];
+    fields.area.dataset.guess = "1";
+  }
+}
+
 function render() {
+  guessNames();
   mineLayer.clearLayers();
   placeCameraMarker();
   cameraLine();
@@ -365,6 +397,7 @@ function render() {
 const areaSlug = () => slugify(fields.area.value);
 
 function nameCity(name, typed) {      // a new city's name, and its slug until the contributor writes their own
+  delete fields.name.dataset.guess;
   if (!typed) fields.name.value = name;
   fields.name.dataset.mine = name;
   fields.name.dataset.auto = typed ? "" : "1";
@@ -372,6 +405,7 @@ function nameCity(name, typed) {      // a new city's name, and its slug until t
 }
 
 for (const k of ["city", "name", "area", "gpu"]) fields[k].addEventListener("input", () => {
+  delete fields[k].dataset.guess;
   if (!state.city && k === "name") nameCity(fields.name.value, true);
   if (!state.city && k === "city") { fields.city.dataset.mine = fields.city.value; fields.city.dataset.typed = fields.city.value ? "1" : ""; }
   if (state.rect) render(); else updateAgentText();
@@ -503,7 +537,7 @@ let places = null, placesLoading = null;      // [{name, key, cc, region, lat, l
 function loadPlaces() {
   placesLoading ||= fetch("places.json").then((r) => r.json()).then((d) => {
     places = d.places.map(([name, cc, region, lat, lon, pop]) => ({ name, key: fold(name), cc, region: d.regions[region], lat, lon, pop }));
-  }).catch(() => { places = []; }).then(paintMenu);
+  }).catch(() => { places = []; }).then(() => { paintMenu(); if (state.rect) render(); });
 }
 
 let options = [], active = -1, open = false, found = null, busy = false, lastSearch = 0;
