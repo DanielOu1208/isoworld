@@ -71,13 +71,13 @@ def _hosted(name):
 
 
 def _fetch(asset, dest):
-    """Download one pinned file with resume, then check its hash. A local folder source is copied (reflinked where possible)."""
+    """Download one pinned file with resume, then check its hash. A local folder source is copied."""
     name = asset.get('hosted') or Path(asset['path']).name
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.is_file() and dest.stat().st_size == asset['size'] and sha(dest) == asset['sha256']: return 'present'
     local = Path(os.environ.get('ISOWORLD_ASSETS', '/nonexistent')) / name
     if local.is_file():
-        subprocess.run(['cp', '--reflink=auto', str(local), str(dest)], check=True); how = 'copied'
+        shutil.copyfile(local, dest); how = 'copied'
     else:
         url = asset.get('url') or _hosted(name)
         if url and url.startswith('http'):

@@ -105,7 +105,7 @@ def render(area, shots, folder='shots'):
     for x, y in todo:                                                     # leftovers of an interrupted shot
         for suf in ('.png', '_height.png', '.pair.json', '.png.partial', '_height.png.partial', '.pair.json.partial'): (sd / f'{x}_{y}{suf}').unlink(missing_ok=True)
     if host.free_gib(d) < 5 + len(todo) * 0.012: raise CaptureError('not enough free disk for the capture')
-    lock = host.gpu_lock(need_ram=12)
+    lock = host.gpu_lock(need_ram=6)
     try:
         n = reserve_root(area, len(todo))
         env = dict(os.environ, GOOGLE_MAPS_API_KEY=key, CAPTURE_BINDING_SHA256=binding, BACK=str(conf['back']), FAR=str(conf['far']),

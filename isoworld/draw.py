@@ -7,6 +7,10 @@ from PIL import Image
 from . import frame, host, pack
 
 FREE, NEW, PINNED = 0, 1, 2
+# Apple Silicon: keep PyTorch's pool of freed GPU buffers small. Left alone it grew to 19 GB on a 24 GB Mac and the
+# whole machine started swapping; with these limits it stayed near 10 GB (M4 Pro, Dec 1, 2026). Memory only: the
+# picture is the same.
+MPS_POOL = dict(PYTORCH_MPS_HIGH_WATERMARK_RATIO='0.75', PYTORCH_MPS_LOW_WATERMARK_RATIO='0.6')
 
 
 class DrawError(Exception):
@@ -51,7 +55,7 @@ def run(job):
     try:
         steps = ([] if (job / 'work/latents.pt').is_file() else ['sample']) + ['decode']
         for step in steps:
-            env = dict(os.environ, PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True', PYTHONDONTWRITEBYTECODE='1',
+            env = dict(MPS_POOL, **os.environ, PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True', PYTHONDONTWRITEBYTECODE='1',
                        HF_HOME=str(pack.model_root() / 'hf'), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
             cmd = host.wrap([pack.env_python(), '-B', Path(__file__).with_name('_sampler.py'), step, job, pack.REPO / 'vendor/v2', pack.model_root(), pack.manifest_path(), settings])
             with open(job / 'draw.log', 'a') as log:

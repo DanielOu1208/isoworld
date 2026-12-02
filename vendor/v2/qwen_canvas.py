@@ -121,8 +121,83 @@ class QwenBackend:
             device=self.device, model_config=ModelConfig(**mc), dtype="bf16"
         )
 
+    # The toolkit's load_model, in two halves. Loading everything at once puts the text
+    # encoder (8.8 GB) and the transformer (6.8 GB) in memory together. In halves, with
+    # the text encoder dropped in between, a 16 GB machine is enough. Same weights, same
+    # calls, same order within each half.
+    def _paths(self):
+        import extensions_built_in.diffusion_models.qwen_image_2.qwen_image_2 as q2
+
+        mc = self.model.model_config
+        model_path, base = mc.name_or_path, mc.extras_name_or_path
+        if base == model_path and not os.path.isdir(base):
+            base = q2.BASE_REPO
+        elif os.path.isdir(model_path) and os.path.isdir(
+            os.path.join(model_path, "text_encoder")
+        ):
+            base = model_path
+        return q2, model_path, base
+
+    def _load_conditioners(self):
+        """Text encoder, processor and VAE: all that conditioning needs."""
+        m = self.model
+        q2, _, base = self._paths()
+        processor = q2.QwenImage21TextEncoder.load_processor(base)
+        te = q2.QwenImage21TextEncoder.load_model(
+            base, dtype=m.torch_dtype, subfolder="text_encoder"
+        )
+        te.patch_vision_patch_embed()
+        te.aitk_post_load(**m.component_load_kwargs("te"))
+        te.requires_grad_(False)
+        te.eval()
+        q2.flush()
+        vae = q2.AutoencoderKLQwenImage21.load(base, **m.component_load_kwargs("vae"))
+        vae.requires_grad_(False)
+        vae.eval()
+        m.noise_scheduler = q2.QwenImage2Model.get_train_scheduler()
+        m.vae = vae
+        m.text_encoder = [te]
+        m.tokenizer = [processor.tokenizer]
+        m.processor = processor
+        m.prompt_encoder = q2.QwenImage21PromptEncoder(te, processor)
+        m.pipeline = q2.QwenImage21Pipeline(m)
+
+    def _load_transformer(self):
+        """The transformer with the LoRA attached."""
+        m = self.model
+        q2, model_path, base = self._paths()
+        kw = m.component_load_kwargs("transformer")
+        if m.model_config.assistant_lora_path is None:
+            transformer = q2.QwenImage21Transformer2DModel.load(
+                model_path, config_path=base, **kw
+            )
+        else:
+            offload = kw.pop("offload", 0.0)
+            transformer = q2.QwenImage21Transformer2DModel.load_model(
+                model_path,
+                dtype=kw["dtype"],
+                config_path=base,
+                qtype=(kw.get("qtype") or "").split("|", 1)[0] or None,
+                quantize_on_load=False,
+            )
+            transformer.aitk_post_load(offload=0.0, **kw)
+            m.load_training_adapter(transformer)
+            if offload and offload > 0:
+                import torch
+                from toolkit.memory_management import MemoryManager
+
+                MemoryManager.attach(
+                    transformer,
+                    torch.device(kw["quantize_device"]),
+                    offload_percent=offload,
+                    ignore_modules=list(transformer.get_offload_ignore_modules() or []),
+                )
+        q2.flush()
+        m.model = transformer
+
     def sample(self, inputs, settings, workspace):
         self._shell()
+        import gc
         import torch
         from extensions_built_in.diffusion_models.qwen_image_2.src.pipeline import (
             TURBO_SAMPLE_SIGMAS,
@@ -132,7 +207,12 @@ class QwenBackend:
 
         model = self.model
         t0 = time.monotonic()
-        if not self.full_loaded:
+        resident = settings.get("resident", True)
+        # Staged: a non-resident job in a fresh process loads one half at a time.
+        staged = not resident and not self.full_loaded
+        if staged:
+            self._load_conditioners()
+        elif not self.full_loaded:
             model.load_model()
             self.full_loaded = True
             self.loads += 1
@@ -170,14 +250,16 @@ class QwenBackend:
                 .unsqueeze(0)
             )
 
-        te, dit, vae = model.text_encoder[0], model.model, model.vae
-        resident = settings.get("resident", True)
+        te, vae = model.text_encoder[0], model.vae
+        dit = None if staged else model.model
         start = time.monotonic()
         with torch.no_grad():
             if resident:
                 te.to(dev)
                 vae.to(dev)
                 dit.to(dev)
+            elif staged:
+                te.to(dev)
             else:
                 dit.to("cpu")
                 vae.to("cpu")
@@ -190,7 +272,14 @@ class QwenBackend:
                 ).to("cpu")
                 for y, x in wins
             ]
-            if not resident:
+            if staged:
+                # The text encoder has done its work for this process.
+                model.text_encoder, model.prompt_encoder = [], None
+                del te
+                gc.collect()
+                release(dev)
+                vae.to(dev)
+            elif not resident:
                 te.to("cpu")
                 vae.to(dev)
                 release(dev)
@@ -221,7 +310,15 @@ class QwenBackend:
                 finally:
                     vae.disable_tiling()
             timings["conditioning"] = time.monotonic() - start
-            if not resident:
+            if staged:
+                vae.to("cpu")
+                release(dev)
+                start = time.monotonic()
+                self._load_transformer()
+                dit = model.model
+                dit.to(dev)
+                timings["load_transformer"] = time.monotonic() - start
+            elif not resident:
                 te.to("cpu")
                 vae.to("cpu")
                 dit.to(dev)
@@ -284,8 +381,9 @@ class QwenBackend:
             torch.save(x.cpu(), b)
             atomic_bytes(workspace / "latents.pt", b.getvalue())
             # Full model remains loaded once, on CPU during decode, ready for the next job.
-            te.to("cpu")
-            dit.to("cpu")
+            if not staged:
+                te.to("cpu")
+                dit.to("cpu")
             release(dev)
         return "latents.pt", timings
 

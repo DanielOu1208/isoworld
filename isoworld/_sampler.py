@@ -38,6 +38,14 @@ if mode == 'sample':
     qwen_canvas.QwenBackend(root, model).sample(inputs, settings, work)
     raise RuntimeError('sampler returned without a final latents checkpoint')
 
+def chip():
+    """The processor's name, for the record of a run without an NVIDIA or AMD card."""
+    import subprocess
+    try: name = subprocess.run(['sysctl', '-n', 'machdep.cpu.brand_string'], capture_output=True, text=True).stdout.strip()
+    except OSError: name = ''
+    return name or platform.processor() or platform.machine()
+
+
 if mode == 'decode':
     import torch
     lat = work / 'latents.pt'; assert lat.stat().st_size > 0
@@ -47,7 +55,7 @@ if mode == 'decode':
     report = {}; out, alpha = quilt(base, drawn, p, report=report, skipped=np.zeros(p.labels.shape, bool))
     np.save(job / 'drawn.npy', drawn); np.save(job / 'out.npy', out); np.save(job / 'alpha.npy', alpha)
     dev = qwen_canvas.pick_device(); cuda = dev.startswith('cuda')
-    rec = dict(decode_s=round(time.monotonic() - t0, 1), quilt=report, device=dev, device_name=torch.cuda.get_device_name(0) if cuda else platform.processor() or platform.machine(),
+    rec = dict(decode_s=round(time.monotonic() - t0, 1), quilt=report, device=dev, device_name=torch.cuda.get_device_name(0) if cuda else chip(),
                torch=torch.__version__, torch_peak_gib=round(torch.cuda.max_memory_allocated() / 2**30, 2) if cuda else None,
                drawn_sha256=hashlib.sha256(drawn.tobytes()).hexdigest())
     (job / 'record.json').write_text(json.dumps(rec, indent=1)); print(json.dumps(rec)[:800], flush=True)

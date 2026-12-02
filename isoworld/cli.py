@@ -10,13 +10,12 @@ def doctor(_):
     def add(name, ok, detail, fix=None): checks.append(dict(check=name, ok=bool(ok), detail=detail, **({'fix': fix} if fix and not ok else {})))
     g = host.gpu(); kind = g and g['kind']
     if kind == 'apple':                      # one memory pool for the model and everything else
-        add('gpu', g['vram_mib'] >= host.MIN_UNIFIED_GIB * 1024, f"{g['name']}, {g['vram_mib'] // 1024} GiB of memory (Apple Silicon: not tested yet)", 'a Mac needs 32 GB of memory')
+        add('gpu', g['vram_mib'] >= host.MIN_UNIFIED_GIB * 1024, f"{g['name']}, {g['vram_mib'] // 1024} GiB of memory (Apple Silicon: about 10 minutes a tile; close other apps)", 'a Mac needs 24 GB of memory')
     else:
         note = '' if kind == 'nvidia' else ' (AMD: not tested yet)'
         add('gpu', g and g['vram_mib'] >= host.MIN_VRAM_MIB, f"{g['name']}, {g['vram_mib']} MiB{note}" if g else 'no NVIDIA or AMD GPU, and not an Apple Silicon Mac',
             'a GPU with 16 GB of memory is needed; rent one if this machine has none')
-        ram = host.ram_gib('MemTotal'); add('ram', ram >= host.MIN_RAM_GIB, f'{ram:.0f} GiB', '32 GB of RAM is needed')
-    free = host.free_gib(pack.home()); add('disk', free >= 60, f'{free:.0f} GiB free in {pack.home()}', 'at least 60 GB free is needed (the model alone is 23 GB)')
+        ram = host.ram_gib('MemTotal'); add('ram', ram >= host.MIN_RAM_GIB, f'{ram:.0f} GiB', '16 GB of RAM is needed')
     for tool, why in (('node', 'the renderer'), ('npm', 'the renderer'), ('uv', 'the Python environment'), ('git', 'the receipt'), ('gh', 'posting to the claim issue')):
         add(tool, shutil.which(tool), shutil.which(tool) or 'not installed', f'install {tool}: it is needed for {why}')
     add('google_key', capture.google_key(), 'found' if capture.google_key() else 'missing', 'put GOOGLE_MAPS_API_KEY=... in work/.env (a Map Tiles API key from your own Google Cloud project)')
@@ -24,9 +23,11 @@ def doctor(_):
     except pack.PackError as e: add('pipeline_unmodified', False, str(e), 'restore the files with git; a modified pipeline cannot be listed')
     try: pack.verify_model(); add('style_pack', True, 'installed and verified')
     except pack.PackError as e: add('style_pack', False, str(e), 'run `isoworld setup`')
+    need_gb = 25 if checks[-1]['ok'] else 60          # the installed model is 23 GB of the 60
+    free = host.free_gib(pack.home()); add('disk', free >= need_gb, f'{free:.0f} GiB free in {pack.home()}', f'at least {need_gb} GB free is needed' + ('' if need_gb < 60 else ' (the model alone is 23 GB)'))
     add('browser', (pack.REPO / 'renderer/node_modules/playwright').exists(), 'renderer dependencies', 'run `isoworld setup`')
     from . import selftest as S
-    st = S.last(); add('selftest', st and st['passed'], 'passed' if st and st['passed'] else 'failed' if st else 'not run yet', 'run `isoworld selftest` (a few minutes, no Google request)')
+    st = S.last(); add('selftest', st and st['passed'], 'passed' if st and st['passed'] else 'failed' if st else 'not run yet', 'run `isoworld selftest` (4 minutes on an NVIDIA card, 35 on a Mac; no Google request)')
     need = [c for c in checks if not c['ok'] and c['check'] != 'gh']
     return dict(ready=not need, checks=checks), 2 if need else 0
 

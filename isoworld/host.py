@@ -3,11 +3,21 @@ import fcntl, glob, os, platform, re, shutil, subprocess, time
 from pathlib import Path
 from . import pack
 
-MIN_VRAM_MIB, MIN_RAM_GIB = 15500, 30          # a 16 GB card and 32 GB of RAM
-MIN_UNIFIED_GIB = 30                           # Apple Silicon: one 32 GB pool for the model and everything else (a first guess, not measured)
+MIN_VRAM_MIB, MIN_RAM_GIB = 15500, 14.5        # a 16 GB card and 16 GB of RAM (which the system reports as about 15.5 GiB)
+MIN_UNIFIED_GIB = 22                           # Apple Silicon: one 24 GB pool for the model and everything else (an M4 Pro with 24 GB has drawn the self-test)
 MAC = platform.system() == 'Darwin'
-START_RAM_GIB = float(os.environ.get('ISOWORLD_START_RAM_GIB', 18))   # free RAM before a draw may start (the sampler peaks near 13 GiB)
-STOP_RAM_GIB, STOP_TEMP_C = 5, 87
+# Free RAM before a draw may start. The sampler loads the text encoder (8.8 GB), drops it, then loads the transformer
+# (6.8 GB), so it never holds more than about 11 GiB, most of it file pages the system can take back.
+# macOS counts little memory as free and makes room by itself, so a Mac only needs a small margin to start.
+START_RAM_GIB = float(os.environ.get('ISOWORLD_START_RAM_GIB', 4 if MAC else 10))
+STOP_TEMP_C = 87
+
+
+def stop_ram_gib():
+    """A running draw is stopped when less than this much RAM is left for everything else: 5 GiB on a 32 GB
+    machine, 1.5 GiB on a 16 GB one. macOS pages and compresses on its own, so there is no floor there."""
+    if 'ISOWORLD_STOP_RAM_GIB' in os.environ: return float(os.environ['ISOWORLD_STOP_RAM_GIB'])
+    return 0 if MAC else 5 if ram_gib('MemTotal') >= 30 else 1.5
 
 
 def _out(*cmd):
@@ -107,9 +117,10 @@ def draw_turn():
 
 def guard(proc, what):
     """Watch a running child; stop it before the machine runs out of memory or the card overheats."""
+    floor = stop_ram_gib()
     while proc.poll() is None:
         g = gpu()
-        if (g and g['temp_c'] is not None and g['temp_c'] >= STOP_TEMP_C) or ram_gib() < STOP_RAM_GIB:
+        if (g and g['temp_c'] is not None and g['temp_c'] >= STOP_TEMP_C) or ram_gib() < floor:
             proc.kill(); raise Busy(f'stopped {what}: GPU {g and g["temp_c"]} C, RAM {ram_gib():.2f} GiB free')
         try: proc.wait(timeout=5)
         except subprocess.TimeoutExpired: pass

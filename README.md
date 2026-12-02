@@ -23,9 +23,9 @@ and the upload are not built yet.
 
 | | Minimum | Status |
 | --- | --- | --- |
-| NVIDIA GPU | 16 GB of GPU memory, 32 GB of RAM, Linux | Tested: the Vancouver map was drawn this way |
-| AMD GPU | 16 GB of GPU memory, 32 GB of RAM, Linux with ROCm 7.2 | Not tested yet |
-| Apple Silicon Mac | 32 GB of memory | Not tested yet |
+| NVIDIA GPU | 16 GB of GPU memory, 16 GB of RAM, Linux | Tested: the Vancouver map was drawn this way, about 40 seconds a tile on an RTX 5070 Ti |
+| AMD GPU | 16 GB of GPU memory, 16 GB of RAM, Linux with ROCm 7.2 | Not tested yet |
+| Apple Silicon Mac | 24 GB of memory, other apps closed | Tested on an M4 Pro: the same drawing, but about 10 minutes a tile |
 | A rented NVIDIA GPU | the same as above | Works; about $0.01 a tile on an RTX 4090 (estimate) |
 
 Everyone also needs 60 GB of free disk (the model is 23 GB), `git`, `node` 20 or newer, `uv`, `gh`, a Google Map
@@ -33,7 +33,8 @@ Tiles API key (the free allowance covers a whole city) and a GitHub account. Win
 NVIDIA card; nobody has tried it.
 
 The weights, the LoRA and every setting are the same on all of them. `isoworld selftest` draws one fixed picture and
-tells you in a few minutes whether your machine draws the style; nothing else runs until it passes.
+tells you whether your machine draws the style (4 minutes on an NVIDIA card, 35 on a Mac); nothing else runs
+until it passes.
 
 ## Why you cannot change the look
 
@@ -47,7 +48,7 @@ are free to fork this and draw anything you like with it; it just won't be liste
 
     isoworld doctor     is this machine ready?
     isoworld setup      install style pack v1 (about 23 GB)
-    isoworld selftest   does this machine draw the style? (a few minutes, no Google request)
+    isoworld selftest   does this machine draw the style? (4 to 35 minutes, no Google request)
     isoworld pilot      capture and draw the pilot blocks of an area
     isoworld preview    look at your finished tiles on your own computer, before anything is uploaded
     isoworld status     where an area stands

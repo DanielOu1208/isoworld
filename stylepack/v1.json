@@ -67,7 +67,7 @@
   "jobs.py": "c5602cd1bc155dece558216a05a23f8733488b41d08ecf67d10b4b66704cba57",
   "masks.py": "e6aabd0fd543dcfd8cc6fa4fee799e3afe2c25309812124f9380bdb00220d9b5",
   "processor_check.py": "2a9d1cc9936b1824dbfed47bc21aef2ae76ffd36e895de3ecf538e2fde5bc0aa",
-  "qwen_canvas.py": "e7cf3e607118095292c7e608af1e8bd8a9abc34f60bf5d491aa0ca368324d891"
+  "qwen_canvas.py": "55caa73b548de516b9f6193c5c9460388484b3d1464fbee7578aad09e144ba28"
  },
  "python": {
   "version": "3.12",
@@ -125,6 +125,22 @@
   }
  ],
  "selftest_files": {
-  "input.webp": "667f222ed2b6ee6e1dfd2276f909941728f7f6a2de7075b5ffc3da776c18ad12"
+  "input.webp": "667f222ed2b6ee6e1dfd2276f909941728f7f6a2de7075b5ffc3da776c18ad12",
+  "reference.png": "2357e3e0a989f3b58f1f5381a8f89c3bd2ef96cd592453f9c8bcdb24d10873b4"
+ },
+ "selftest": {
+  "note": "Measured on 5 runs of the reference machine; bounds are the worst run against the average of the others, times 2.0 (share_over_32: at least 0.0002). An Apple M4 Pro measured 0.785 / 0.0075 / 0.00005.",
+  "runs": 5,
+  "margin": 2.0,
+  "worst_run": {
+   "mean_abs": 0.701,
+   "share_over_8": 0.0055,
+   "share_over_32": 3e-05
+  },
+  "bounds": {
+   "mean_abs": 1.402,
+   "share_over_8": 0.011,
+   "share_over_32": 0.0002
+  }
  }
 }

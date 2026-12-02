@@ -38,7 +38,7 @@ def last():
 
 def require():
     r = last()
-    if not r or not r['passed']: raise pack.PackError('run `isoworld selftest` first: it checks that this machine draws the style (a few minutes, no Google request)')
+    if not r or not r['passed']: raise pack.PackError('run `isoworld selftest` first: it checks that this machine draws the style (4 minutes on an NVIDIA card, 35 on a Mac; no Google request)')
     return {k: r[k] for k in ('stats', 'platform', 'device', 'device_name', 'torch')}
 
 
