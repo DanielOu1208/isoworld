@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Isoworld</title>
+<meta name="description" content="A city drawn as one isometric pixel-art map, by the people who live there.">
+<style>
+@font-face { font-family: "Bricolage Grotesque"; src: url(fonts/bricolage-grotesque-latin.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Figtree"; src: url(fonts/figtree-latin.woff2) format("woff2"); font-weight: 300 900; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url(fonts/plex-mono-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+:root { --bg: #0c131b; --panel: rgba(13, 20, 29, .94); --line: rgba(255, 255, 255, .12); --ink: #edf2f8; --muted: #9aaabb; --accent: #ffb547; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 15px/1.5 "Figtree", system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }
+#map { position: fixed; inset: 0; background: var(--bg); }
+.chip { position: fixed; left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); display: flex; align-items: baseline; gap: 10px; padding: 9px 14px 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(10px); }
+.chip h1 { margin: 0; font: 650 19px/1.1 "Bricolage Grotesque", "Figtree", sans-serif; letter-spacing: -.01em; }
+.chip a { font: 400 11px/1 "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); text-decoration: none; }
+.chip a:hover { text-decoration: underline; }
+.tools { position: fixed; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); display: flex; gap: 6px; }
+button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 40px; height: 40px; padding: 0 12px; cursor: pointer; backdrop-filter: blur(10px); }
+button:hover { border-color: rgba(255, 255, 255, .3); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#about { position: fixed; right: max(14px, env(safe-area-inset-right)); top: calc(max(14px, env(safe-area-inset-top)) + 48px); width: min(340px, calc(100vw - 28px)); padding: 16px 18px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(10px); }
+#about[hidden] { display: none; }
+#about h2 { margin: 0 0 6px; font: 400 11px/1 "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+#about p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+#about p:last-child { margin: 0; }
+#about a { color: var(--ink); text-underline-offset: 2px; }
+#about b { color: var(--ink); font-weight: 600; }
+.credit { position: fixed; right: 8px; bottom: 8px; padding: 3px 9px; border-radius: 7px; background: rgba(13, 20, 29, .78); font-size: 11px; color: rgba(237, 242, 248, .8); pointer-events: none; }
+noscript, #fail { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+#fail[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="map" aria-label="The map. Drag to move, scroll or pinch to zoom."></div>
+<div class="chip"><h1 id="name"></h1><a href="https://isoworld.xyz" rel="noopener">Isoworld</a></div>
+<div class="tools">
+  <button id="home" title="Show the whole map" aria-label="Show the whole map">⤢</button>
+  <button id="info" aria-expanded="false" aria-controls="about">About</button>
+</div>
+<section id="about" hidden>
+  <h2>Drawn by</h2>
+  <p id="people"></p>
+  <h2>How it's made</h2>
+  <p>Source: Google's Photorealistic 3D Tiles, shot with one isometric camera. Redrawn tile by tile by Qwen-Image 2.1 with the Isoworld style, on the contributors' own computers. Built with Qwen. Water outlines: © OpenStreetMap contributors.</p>
+  <p>Drawings: CC BY-NC-SA 4.0. Free, non-commercial, no ads.</p>
+  <p><a href="https://isoworld.xyz/contribute" rel="noopener">Draw your own city</a></p>
+</section>
+<div class="credit">Google · © OpenStreetMap contributors · Built with Qwen</div>
+<div id="fail" hidden>The map could not be loaded. Try again in a moment.</div>
+<noscript>This map needs JavaScript.</noscript>
+<script src="openseadragon.min.js"></script>
+<script>
+const C = /*CITY*/null;
+const $ = (id) => document.getElementById(id);
+document.title = `${C.name} · Isoworld`;
+$("name").textContent = C.name;
+const people = [...new Set(C.areas.map((a) => a.contributor))];
+$("people").replaceChildren(...people.flatMap((p, i) => {
+  const a = document.createElement("a");
+  a.href = `https://github.com/${encodeURIComponent(p)}`; a.rel = "noopener"; a.textContent = `@${p}`;
+  return i ? [", ", a] : [a];
+}));
+$("info").addEventListener("click", () => { const open = $("about").hidden; $("about").hidden = !open; $("info").setAttribute("aria-expanded", String(open)); });
+
+const T = C.tile, [W, H] = C.size, full = Math.ceil(Math.log2(Math.max(W, H) * T));     // OpenSeadragon's level of full size
+const have = C.have.map((keys) => new Set(keys));
+try {
+  const viewer = OpenSeadragon({
+    element: $("map"), showNavigationControl: false, animationTime: 0.6, springStiffness: 9, zoomPerScroll: 1.35,
+    maxZoomPixelRatio: 2, minZoomImageRatio: 0.6, visibilityRatio: 0.3, imageSmoothingEnabled: true, crossOriginPolicy: false,
+    gestureSettingsMouse: { clickToZoom: false }, gestureSettingsTouch: { clickToZoom: false },
+    tileSources: {
+      width: W * T, height: H * T, tileSize: T, minLevel: full - (C.levels - 1), maxLevel: full,
+      getTileUrl: (level, x, y) => `${C.tiles}/${full - level}/${x}_${y}.webp`,
+      tileExists: (level, x, y) => have[full - level]?.has(`${x}_${y}`) ?? false,
+    },
+  });
+  $("home").addEventListener("click", () => viewer.viewport.goHome());
+  viewer.addHandler("open-failed", () => { $("fail").hidden = false; });
+  viewer.addHandler("zoom", () => { viewer.drawer.setImageSmoothingEnabled?.(viewer.viewport.viewportToImageZoom(viewer.viewport.getZoom()) < 1.5); });
+} catch (e) { $("fail").hidden = false; }
+</script>
+</body>
+</html>

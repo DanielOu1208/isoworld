@@ -532,7 +532,7 @@ function updateAgentText() {
     `Repository: https://github.com/${REPO}`,
     `My area: cities/${city}/${area}.toml` + (registered() ? "" : " (it appears in the repository once my claim is approved)"),
     "",
-    "Clone the repository, read AGENTS.md and follow it.",
+    "Clone the repository, read AGENTS.md and follow it. If my computer has no suitable GPU, docs/RENTING.md explains how to rent one.",
     "",
     "One hard rule: if a check fails, stop and report it in my claim issue. Never edit the pipeline to get past a check.",
     "",

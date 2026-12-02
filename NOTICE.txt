@@ -15,5 +15,6 @@ or the drawings.
 Other people's work in this repository and its style pack:
 - vendor/v2 runs on ai-toolkit (c) 2024 Ostris, LLC, MIT License; its licence file is inside the style pack.
 - renderer/render/bundle.js bundles three.js (MIT License) and 3d-tiles-renderer (Apache License 2.0).
+- web/city/openseadragon.min.js: OpenSeadragon 6.1.1, BSD 3-Clause.
 - web/contribute/fonts: Bricolage Grotesque, Figtree and IBM Plex Mono, SIL Open Font License 1.1.
 - web/contribute/places.json: GeoNames, CC BY 4.0. The map on that page: (c) OpenStreetMap contributors, ODbL; Leaflet, BSD 2-Clause.

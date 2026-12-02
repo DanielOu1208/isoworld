@@ -87,10 +87,14 @@ def _fetch(asset, dest):
             how = 'downloaded'
         else:
             repo = origin()
-            if not repo or not shutil.which('gh'): raise PackError(f'no source for {name}: set ISOWORLD_ASSETS or log in with gh')
-            subprocess.run(['gh', 'release', 'download', f'pack-v{VERSION}', '-R', repo, '-p', name, '-D', str(dest.parent), '--clobber'], check=True)
-            if dest.name != name: (dest.parent / name).rename(dest)
-            how = 'downloaded'
+            if not repo: raise PackError(f'no source for {name}: this checkout has no GitHub origin (or set ISOWORLD_ASSETS)')
+            public = f'https://github.com/{repo}/releases/download/pack-v{VERSION}/{name}'       # needs no login once the repository is public
+            if shutil.which('curl') and not subprocess.run(['curl', '-L', '--fail', '--silent', '--show-error', '--retry', '3', '-o', str(dest), public], capture_output=True).returncode: how = 'downloaded'
+            else:
+                if not shutil.which('gh'): raise PackError(f'no source for {name}: log in with gh or set ISOWORLD_ASSETS')
+                subprocess.run(['gh', 'release', 'download', f'pack-v{VERSION}', '-R', repo, '-p', name, '-D', str(dest.parent), '--clobber'], check=True)
+                if dest.name != name: (dest.parent / name).rename(dest)
+                how = 'downloaded'
     if sha(dest) != asset['sha256']:
         dest.unlink(); raise PackError(f'{name}: hash differs from style pack v{VERSION}; deleted it')
     return how

@@ -28,7 +28,7 @@ area can have at most 2,500 tiles for now.
 | NVIDIA GPU | 16 GB of GPU memory, 16 GB of RAM, Linux | Tested: the Vancouver map was drawn this way, about 40 seconds a tile on an RTX 5070 Ti |
 | AMD GPU | 16 GB of GPU memory, 16 GB of RAM, Linux with ROCm 7.2 | Not tested yet |
 | Apple Silicon Mac | 24 GB of memory, other apps closed | Tested on an M4 Pro: the same drawing, but about 10 minutes a tile |
-| A rented NVIDIA GPU | the same as above | Works; about $0.01 a tile on an RTX 4090 (estimate) |
+| A rented NVIDIA GPU | the same as above | Tested on an RTX 4090: about 40 seconds and one cent a tile. Steps: [docs/RENTING.md](docs/RENTING.md) |
 
 Everyone also needs 60 GB of free disk (the model is 23 GB), `git`, `node` 20 or newer, `uv`, `gh`, a Google Map
 Tiles API key (the free allowance covers a whole city) and a GitHub account. Windows may work through WSL 2 with an
@@ -49,7 +49,7 @@ A Mac draws exactly the same picture, only slower: about 10 to 14 times slower t
 test. This is the hardware, not the tool. Closing every other app made it 12 % faster, and Apple's own MLX engine
 runs this model at the same speed per GPU core, so there is no faster setting to find. A Mac is fine for the test
 tiles and for a small area. For a whole city, rent an NVIDIA card (about $0.01 a tile) and run the same commands
-there.
+there: [docs/RENTING.md](docs/RENTING.md).
 
 ## Why you cannot change the look
 

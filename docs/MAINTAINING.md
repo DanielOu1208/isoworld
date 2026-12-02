@@ -1,0 +1,60 @@
+# For the maintainers: from a claim to a live city
+
+Every step that changes what the public sees is done by a person, on purpose. Nothing below publishes by itself.
+
+## 1. A claim arrives (an issue with the label `claim`)
+
+Look at the rectangle on the contribute page (the issue links to it). If it is fine:
+
+1. Comment the pilot blocks: `/pilot 11,2 16,5` (the top-left tile of each 3 x 3 block; 1 to 6 blocks, inside the
+   rectangle). Pick blocks that show different things: dense buildings, trees, water or a shore.
+2. Add the label `approved`.
+
+The workflow writes `cities/<city>/<area>.toml`, updates `cities/index.json` and tells the contributor what to do.
+If it refuses (overlap, wrong camera, too large), it says why on the issue and takes the label off.
+
+## 2. The pilot arrives (a draft pull request titled "Pilot: ...")
+
+The pull request shows each block's drawing and numbers. Compare the drawings with Vancouver tiles of similar
+ground. Then, on the claim issue:
+
+- good: add the label `pilot-approved`. The area file gets `state = "pilot-approved"`, and only then does
+  `isoworld run` work for the contributor. Close the pull request (it is never merged).
+- not good: say why on the issue and close the pull request.
+
+## 3. The area arrives (the contributor's comment "The area is uploaded: ...")
+
+    uv run python tools/intake.py list
+    uv run python tools/intake.py fetch <city>/<area>
+    uv run isoworld verify work/intake/<city>/<area> --serve
+
+`verify` checks the claim, the style pack, the code commit, the machine's self-test and every tile against the
+receipt, and writes `check.json`. Exit 0 means all of that is in order. Then look at the page it serves
+(http://127.0.0.1:8765/): the drawing itself is judged by a person. Tiles that failed the contributor's gates are
+listed under `warnings`; look at those first.
+
+`tools/intake.py` needs `ISOWORLD_ADMIN_SECRET` in `work/.env` (see `upload/README.md`).
+
+## 4. Publish
+
+    uv run python tools/publish.py build <city>
+
+This builds `work/site/<city>/` from every area of the city whose check passed: the viewer and the tiles at several
+sizes. Try it locally (`python3 -m http.server --directory work/site/<city>`), then deploy it to the city's Pages
+project and give it the hostname `<city>.isoworld.xyz`:
+
+    npx wrangler pages project create isoworld-<city> --production-branch main      # once per city
+    npx wrangler pages deploy work/site/<city> --project-name isoworld-<city> --branch main
+
+Then mark the area live and push:
+
+    uv run python tools/registry.py state --issue <N> --state published
+    git add cities && git commit -m "Published: <city>/<area>" && git push
+
+Afterwards delete the area's objects from the `isoworld-incoming` bucket.
+
+## Declining or removing an area
+
+Say why on the claim issue and close it. To free the ground for someone else, delete the area's toml file, run
+`tools/registry.py index` and push. To take a published area down, rebuild the city without it (move its folder
+out of `work/intake/<city>/`) and deploy again.

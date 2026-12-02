@@ -27,7 +27,7 @@ minutes a tile, so only for small areas; close other apps first). With a GPU, 16
 On a Mac, tell the human the drawing time for their area before you start (tiles x 9 minutes) and that this
 is a hardware limit: nothing in the tool makes it faster. Above about 100 tiles, suggest a rented NVIDIA card.
 Also 60 GB of free disk, `git`, `node` 20 or newer, `uv`, and `gh` logged in as the contributor. A rented
-NVIDIA machine works; agree the cost with the human first. Drawing takes about 38 seconds a tile on an
+NVIDIA machine works: follow `docs/RENTING.md`, and agree the cost with the human first. Drawing takes about 38 seconds a tile on an
 RTX 5070 Ti (an estimate from the Vancouver runs). The tool picks the right packages for the machine;
 never install a different PyTorch by hand.
 
