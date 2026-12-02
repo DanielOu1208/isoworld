@@ -24,6 +24,8 @@ The maintainers check every submission and host the tiles.
 One of: an NVIDIA GPU with 16 GB (tested; Linux), an AMD GPU with 16 GB (Linux with ROCm 7.2; not tested
 yet), or an Apple Silicon Mac with 24 GB of memory (tested on an M4 Pro: the same drawing, but about 10
 minutes a tile, so only for small areas; close other apps first). With a GPU, 16 GB of RAM as well.
+On a Mac, tell the human the drawing time for their area before you start (tiles x 9 minutes) and that this
+is a hardware limit: nothing in the tool makes it faster. Above about 100 tiles, suggest a rented NVIDIA card.
 Also 60 GB of free disk, `git`, `node` 20 or newer, `uv`, and `gh` logged in as the contributor. A rented
 NVIDIA machine works; agree the cost with the human first. Drawing takes about 38 seconds a tile on an
 RTX 5070 Ti (an estimate from the Vancouver runs). The tool picks the right packages for the machine;

@@ -36,6 +36,19 @@ The weights, the LoRA and every setting are the same on all of them. `isoworld s
 tells you whether your machine draws the style (4 minutes on an NVIDIA card, 35 on a Mac); nothing else runs
 until it passes.
 
+### How long drawing takes
+
+| Machine | One tile | 100 tiles | 1,000 tiles |
+| --- | --- | --- | --- |
+| RTX 5070 Ti (16 GB) | about 40 seconds | about 1 hour | about 11 hours |
+| Apple M4 Pro (24 GB) | about 9 minutes | about 15 hours | about 6 days |
+
+A Mac draws exactly the same picture, only slower: about 10 to 14 times slower than the RTX 5070 Ti in our
+test. This is the hardware, not the tool. Closing every other app made it 12 % faster, and Apple's own MLX engine
+runs this model at the same speed per GPU core, so there is no faster setting to find. A Mac is fine for the test
+tiles and for a small area. For a whole city, rent an NVIDIA card (about $0.01 a tile) and run the same commands
+there.
+
 ## Why you cannot change the look
 
 Every map on isoworld.xyz should look like one map. So the camera, the model, its settings and prompt,
