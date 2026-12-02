@@ -27,8 +27,8 @@ minutes a tile, so only for small areas; close other apps first). With a GPU, 16
 On a Mac, tell the human the drawing time for their area before you start (tiles x 9 minutes) and that this
 is a hardware limit: nothing in the tool makes it faster. Above about 100 tiles, suggest a rented NVIDIA card.
 Also 60 GB of free disk, `git`, `node` 20 or newer, `uv`, and `gh` logged in as the contributor. A rented
-NVIDIA machine works: follow `docs/RENTING.md`, and agree the cost with the human first. Drawing takes about 38 seconds a tile on an
-RTX 5070 Ti (an estimate from the Vancouver runs). The tool picks the right packages for the machine;
+NVIDIA machine works: follow `docs/RENTING.md`, and agree the cost with the human first. Drawing takes about 50 seconds a tile on an
+RTX 5070 Ti (measured on a 77-tile area). The tool picks the right packages for the machine;
 never install a different PyTorch by hand.
 
 ## Steps
@@ -74,7 +74,7 @@ never install a different PyTorch by hand.
    full draw in the claim issue or stop it there. Do not start the full draw before that: `isoworld run`
    refuses until the area file says `state = "pilot-approved"` (`git pull` after the approval).
 
-6. **Draw the whole area.** Tell the human how long it will take before you start: tiles x 40 seconds on
+6. **Draw the whole area.** Tell the human how long it will take before you start: tiles x 50 seconds on
    an RTX 5070 Ti, tiles x 9 minutes on a Mac. Run it where it survives a closed terminal (`tmux`, for
    example):
 

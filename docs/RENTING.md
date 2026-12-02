@@ -23,7 +23,8 @@ the capture browser use the card. We set it in our test and did not try without 
 
 ## What it costs
 
-Measured on the RTX 4090: about 40 seconds a tile, so about one cent a tile at $0.89 an hour. Getting ready (the
+Measured on the RTX 4090: about 40 seconds a tile in full 3 x 3 blocks, so about one cent a tile at $0.89 an hour
+(a very small area costs more per tile: our 16-tile test came to 65 seconds a tile). Getting ready (the
 steps below up to the self-test) took 7 minutes.
 
     cost = (tiles x 40 s / 3600 + 0.2 h) x the hourly price

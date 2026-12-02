@@ -25,7 +25,7 @@ area can have at most 2,500 tiles for now.
 
 | | Minimum | Status |
 | --- | --- | --- |
-| NVIDIA GPU | 16 GB of GPU memory, 16 GB of RAM, Linux | Tested: the Vancouver map was drawn this way, about 40 seconds a tile on an RTX 5070 Ti |
+| NVIDIA GPU | 16 GB of GPU memory, 16 GB of RAM, Linux | Tested: the Vancouver map was drawn this way, about 50 seconds a tile on an RTX 5070 Ti |
 | AMD GPU | 16 GB of GPU memory, 16 GB of RAM, Linux with ROCm 7.2 | Not tested yet |
 | Apple Silicon Mac | 24 GB of memory, other apps closed | Tested on an M4 Pro: the same drawing, but about 10 minutes a tile |
 | A rented NVIDIA GPU | the same as above | Tested on an RTX 4090: about 40 seconds and one cent a tile. Steps: [docs/RENTING.md](docs/RENTING.md) |
@@ -42,7 +42,8 @@ until it passes.
 
 | Machine | One tile | 100 tiles | 1,000 tiles |
 | --- | --- | --- | --- |
-| RTX 5070 Ti (16 GB) | about 40 seconds | about 1 hour | about 11 hours |
+| RTX 5070 Ti (16 GB) | about 50 seconds | about 1.5 hours | about 14 hours |
+| RTX 4090 (24 GB, rented) | about 40 seconds | about 1 hour | about 11 hours |
 | Apple M4 Pro (24 GB) | about 9 minutes | about 15 hours | about 6 days |
 
 A Mac draws exactly the same picture, only slower: about 10 to 14 times slower than the RTX 5070 Ti in our

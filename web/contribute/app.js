@@ -5,7 +5,7 @@
 import { REPO, REGISTRY_URL, DONATE_URL } from "./config.js";
 import { toPx, ground, tileQuad, snap, quadsOverlap, TILE, MPP } from "./projection.js";
 
-const SECONDS_PER_TILE = 38;          // 16 GB RTX 5070 Ti, measured
+const SECONDS_PER_TILE = 50;          // 16 GB RTX 5070 Ti: whole-area draw of Barcelona port, Dec 2, 2026 (46 s in full blocks, 54 s over all 77 tiles)
 const DOLLARS_PER_TILE = 0.01;        // rented RTX 4090
 const TILE_KM2 = (TILE * MPP / 1000) * (TILE * MPP / 1000 / Math.sin(Math.PI / 6));
 const MAX_TILES = 2500, MAX_SIDE = 200, MAX_OFFSET = 300, MAX_NORTH = 45, MAX_SOUTH = 95;     // as in tools/registry.py
