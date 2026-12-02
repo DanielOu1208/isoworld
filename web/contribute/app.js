@@ -567,6 +567,7 @@ async function searchEverywhere(raw) {
 }
 
 q.addEventListener("focus", () => { loadPlaces(); open = true; active = 0; paintMenu(); q.select(); });
+(window.requestIdleCallback || setTimeout)(loadPlaces);          // so Enter right after typing already has the city list
 q.addEventListener("blur", () => { open = false; paintMenu(); });
 q.addEventListener("input", () => { open = true; active = 0; paintMenu(); });
 q.addEventListener("keydown", (e) => {
