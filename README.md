@@ -42,7 +42,8 @@ are free to fork this and draw anything you like with it; it just won't be liste
 ## Licences
 
 - Drawings: CC BY-NC-SA 4.0.
-- The model weights are under the Qwen Research License: non-commercial use only.
+- The model weights and our LoRA are under the Qwen Research License: non-commercial use only
+  ([NOTICE.txt](NOTICE.txt), [the licence](LICENSES/Qwen-Research-License.txt)).
 - Source renders come from Google's Photorealistic 3D Tiles under your own key and Google's terms.
   They are never uploaded: only the finished drawings leave your machine.
 - Water outlines: © OpenStreetMap contributors (ODbL).
