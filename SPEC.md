@@ -142,7 +142,10 @@ Repository `DanielOu1208/isoworld` (set once in `web/contribute/config.js` and n
 - `web/contribute/`: a static page. Plain-language steps; a map on which the contributor drags a
   rectangle that snaps to the city's tile grid and shows the tile count with a time and cost estimate;
   existing cities and claimed rectangles from `cities/index.json`; a "Claim this area" button that
-  opens the pre-filled issue form; and a block of text to paste into a coding agent.
+  opens the pre-filled issue form; and a block of text to paste into a coding agent. The city search
+  matches as you type against `places.json` (GeoNames cities of 50,000 people or more, built by
+  `tools/build_places.py`), so no keystroke leaves the browser; Nominatim is asked only when the
+  contributor chooses "Search every place". Fonts are served from `fonts/`, not from a font service.
 - `.github/ISSUE_TEMPLATE/claim.yml`: issue form. Field ids: `city`, `name`, `area`, `lat`, `lon`,
   `x0`, `y0`, `x1`, `y1`, `gpu`, `notes`, and the agreement checkboxes (`terms`). The page pre-fills
   them through the form's URL query parameters.

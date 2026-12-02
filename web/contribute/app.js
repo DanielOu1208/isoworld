@@ -1,5 +1,7 @@
-// The contribute page: pick a rectangle of tiles, see what it costs, open the claim, copy the agent text.
-// No tracking. External requests: Leaflet (cdnjs), OpenStreetMap tiles, Nominatim on search, the registry.
+// The contribute page: find a city, drag a rectangle of tiles, see what it costs, open the claim, copy the agent text.
+// No tracking. External requests: Leaflet (cdnjs), OpenStreetMap tiles, the registry, and Nominatim only when the
+// contributor asks for a full search. Typing is matched against places.json, a city list served with the page
+// (tools/build_places.py): Nominatim's policy forbids search-as-you-type, and no keystroke leaves the browser.
 import { REPO, REGISTRY_URL, DONATE_URL } from "./config.js";
 import { toPx, ground, tileQuad, snap, quadsOverlap, TILE, MPP } from "./projection.js";
 
@@ -8,6 +10,7 @@ const DOLLARS_PER_TILE = 0.01;        // rented RTX 4090
 const TILE_KM2 = (TILE * MPP / 1000) * (TILE * MPP / 1000 / Math.sin(Math.PI / 6));
 const MAX_TILES = 10000, MAX_SIDE = 200, MAX_OFFSET = 300, MAX_NORTH = 45, MAX_SOUTH = 95;     // as in tools/registry.py
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const still = matchMedia("(prefers-reduced-motion: reduce)");
 const COLOURS = { mine: "#ffb547", claimed: "#ff8f8f", "pilot-approved": "#c9a6ff", published: "#7fe0a0" };
 
 const $ = (id) => document.getElementById(id);
@@ -18,8 +21,10 @@ $("donate").href = DONATE_URL;
 
 const map = L.map("map", { zoomControl: false, worldCopyJump: true }).setView([30, 10], 3);
 L.control.zoom({ position: "topright" }).addTo(map);
-const wide = matchMedia("(min-width: 701px)");
-const fit = (bounds, opts = {}) => map.fitBounds(bounds, { paddingTopLeft: [wide.matches ? 410 : 10, 10], paddingBottomRight: [10, 10], ...opts });
+const wide = matchMedia("(min-width: 761px)");
+const fit = (bounds, opts = {}) => map.flyToBounds(bounds, {       // keeps the place clear of the panel
+  paddingTopLeft: [wide.matches ? Math.round($("head").getBoundingClientRect().right) + 24 : 16, 24], paddingBottomRight: [24, 24],
+  duration: still.matches ? 0 : 1.3, ...opts });
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
@@ -53,22 +58,28 @@ async function loadRegistry() {
     if (!r.ok) throw new Error(r.status);
     const index = await r.json();
     if (index.schema !== 1 || !Array.isArray(index.cities)) throw new Error("schema");
-    state.cities = index.cities;
-    const n = state.cities.reduce((s, c) => s + c.areas.length, 0);
-    $("registryNote").textContent = state.cities.length
-      ? `${state.cities.length} ${state.cities.length === 1 ? "city" : "cities"} and ${n} ${n === 1 ? "area" : "areas"} claimed so far.`
-      : "No areas claimed yet. Yours could be the first.";
+    state.cities = index.cities.sort((a, b) => a.name.localeCompare(b.name));
   } catch {
-    $("registryNote").textContent = "Could not load the claimed areas. Check the open claims on GitHub before you claim.";
-    $("registryNote").classList.add("warn");
+    $("known").replaceChildren("Could not load the claimed areas. Check the open claims on GitHub before you claim.");
+    $("known").classList.add("warn");
+    $("known").hidden = false;
   }
-  for (const c of [...state.cities].sort((a, b) => a.name.localeCompare(b.name))) {
-    const o = document.createElement("option");
-    o.value = c.city;
-    o.textContent = c.name;
-    $("citySel").append(o);
-  }
+  knownCities();
   drawClaims();
+}
+
+function knownCities() {          // the cities already on the map, one tap away
+  if (!state.cities.length) return;
+  const more = state.cities.length - 6;
+  $("known").replaceChildren("On the map", ...state.cities.slice(0, 6).map((c) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = c.name;
+    b.setAttribute("aria-pressed", String(state.city === c));
+    b.onclick = () => { chooseCity(state.city === c ? "" : c.city); q.value = state.city ? c.name : ""; paintMenu(); };
+    return b;
+  }), more > 0 ? `and ${more} more` : "");
+  $("known").hidden = false;
 }
 
 function drawClaims() {
@@ -94,14 +105,13 @@ function text(s) {           // tooltips from registry data go in as text, never
 
 // ---------------------------------------------------------------- choosing a city and a camera
 
-$("citySel").addEventListener("change", (e) => chooseCity(e.target.value));
-
 function chooseCity(slug) {
   state.city = state.cities.find((c) => c.city === slug) || null;
-  $("citySel").value = state.city ? state.city.city : "";
+  knownCities();
   fields.city.readOnly = fields.name.readOnly = !!state.city;
   if (state.city) {
     state.camera = state.city.camera;
+    dropFarRect(state.camera);
     fields.city.value = state.city.city;
     fields.name.value = state.city.name;
     const pts = state.city.areas.flatMap((a) => tileQuad(...state.city.camera, ...a.tiles));
@@ -148,15 +158,14 @@ function cameraLine() {
   const el = $("cameraLine");
   el.replaceChildren();
   if (!state.camera) {
-    el.textContent = "The camera target is set by your first rectangle.";
     return;
   }
   const where = `${fmtDeg(state.camera[0])}, ${fmtDeg(state.camera[1])}`;
   if (state.city) {
-    el.textContent = `Camera target ${where}: fixed for ${state.city.name}, shared by all its areas.`;
+    el.textContent = `Camera target ${where}, fixed for ${state.city.name}.`;
     return;
   }
-  el.append(`Camera target ${where}. It is set once for a new city and shared by every later area. Drag the marker to move it`);
+  el.append(`Camera target ${where}, shared by every later area of the city. Drag the pin to move it`);
   if (!state.cameraAuto) {
     el.append(", or ");
     const b = document.createElement("button");
@@ -169,15 +178,17 @@ function cameraLine() {
 }
 
 function nearbyCity() {
-  const el = $("nearby");
+  const el = $("nearby"), note = $("cityNote");
   el.hidden = true;
+  note.hidden = !state.city;
+  if (state.city) note.textContent = `${state.city.name} is already on the map. Your area joins it and shares its camera.`;
   if (state.city || !state.camera) return;
   const near = state.cities.find((c) => Math.hypot(...enuKm(c.camera, state.camera)) < 40);
   if (!near) return;
-  el.replaceChildren(`${near.name} is already on the map nearby. If your area belongs to it, `);
+  el.replaceChildren(`${near.name} is on the map nearby. If your area belongs to it, `);
   const b = document.createElement("button");
   b.className = "link";
-  b.textContent = `use ${near.name}'s camera`;
+  b.textContent = `join ${near.name}`;
   b.onclick = () => chooseCity(near.city);
   el.append(b, " so the tiles line up.");
   el.hidden = false;
@@ -195,10 +206,27 @@ $("drawBtn").addEventListener("click", () => setDrawing($("drawBtn").getAttribut
 
 function setDrawing(on) {
   $("drawBtn").setAttribute("aria-pressed", String(on));
+  $("drawBanner").hidden = !on;
+  drawLabel();
   $("map").classList.toggle("drawing", on);
   if (on) map.dragging.disable(); else map.dragging.enable();
   if (on && !wide.matches) $("map").scrollIntoView({ behavior: "smooth", block: "start" });
 }
+
+function drawLabel() {
+  const on = $("drawBtn").getAttribute("aria-pressed") === "true";
+  $("drawLabel").textContent = on ? "Cancel" : state.rect ? "Draw it again" : "Draw a rectangle";
+  $("drawBtn").classList.toggle("again", !on && !!state.rect);
+  $("clearBtn").hidden = on || !state.rect;
+}
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("map").classList.contains("drawing")) { dragFrom = null; setDrawing(false); }
+});
+$("clearBtn").addEventListener("click", () => {
+  state.corners = null;
+  if (!state.city) { state.camera = null; state.cameraAuto = true; }
+  resnap();
+});
 
 const box = map.getContainer();
 box.addEventListener("pointerdown", (e) => {
@@ -262,18 +290,18 @@ function problems() {
     if (hit) hits.push(`${c.name} / ${a.area} (${a.state.replace("-", " ")})`);
   }
   if (hits.length) out.push(`It overlaps ${hits.join(" and ")}. Pick another place.`);
-  for (const k of ["city", "area"]) {
-    const v = fields[k].value.trim();
-    if (v && (!SLUG.test(v) || v.length > 40)) out.push(`The ${k} slug may use lowercase letters, digits and single hyphens.`);
-  }
-  if (state.city && state.city.areas.some((a) => a.area === fields.area.value.trim())) out.push(`${state.city.name} already has an area called "${fields.area.value.trim()}".`);
-  if (!state.city && state.cities.some((c) => c.city === fields.city.value.trim())) out.push(`The slug "${fields.city.value.trim()}" is taken: choose that city in the list above, or another slug.`);
+  const slug = fields.city.value.trim();
+  if (slug && (!SLUG.test(slug) || slug.length > 40)) out.push("The city slug may use lowercase letters, digits and single hyphens.");
+  if (fields.area.value.trim() && !areaSlug()) out.push("The area name needs a letter or a digit.");
+  if (state.city && state.city.areas.some((a) => a.area === areaSlug())) out.push(`${state.city.name} already has an area called "${areaSlug()}".`);
+  const taken = !state.city && state.cities.find((c) => c.city === slug);
+  if (taken) out.push(`${taken.name} is already on the map: pick it above, or change the city slug.`);
   return out;
 }
 
 function duration(s) {
   const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
-  return h >= 48 ? `about ${Math.round(s / 86400 * 10) / 10} days` : h ? `about ${h} h ${String(m).padStart(2, "0")} min` : `about ${Math.max(1, m)} min`;
+  return h >= 48 ? `${Math.round(s / 86400 * 10) / 10} days` : h ? `${h}h ${String(m).padStart(2, "0")}m` : `${Math.max(1, m)} min`;
 }
 
 function render() {
@@ -282,6 +310,7 @@ function render() {
   cameraLine();
   nearbyCity();
   drawGrid();
+  drawLabel();
   $("selection").hidden = !state.rect;
   if (!state.rect) return updateAgentText();
   const [x0, y0, x1, y1] = state.rect;
@@ -295,52 +324,65 @@ function render() {
     for (let y = y0 + 1; y < y1; y++) L.polyline([ground(...cam, x0 * TILE, y * TILE), ground(...cam, x1 * TILE, y * TILE)], { renderer: canvas, color: COLOURS.mine, weight: 0.7, opacity: 0.6, interactive: false }).addTo(mineLayer);
   }
 
-  $("sTiles").textContent = `${n.toLocaleString()} (${x1 - x0} × ${y1 - y0})`;
-  $("sArea").textContent = `${(n * TILE_KM2).toLocaleString(undefined, { maximumFractionDigits: n * TILE_KM2 < 10 ? 2 : 1 })} km²`;
-  $("sTime").textContent = `${duration(n * SECONDS_PER_TILE)} on an RTX 5070 Ti`;
-  $("sCost").textContent = `about $${(n * DOLLARS_PER_TILE).toFixed(2)} on an RTX 4090`;
-  $("sGoogle").textContent = "within Google's free 1,000 a month (a 5,731-tile area used 37)";
+  const tag = L.tooltip({ permanent: true, direction: "top", className: "size-tag", offset: [0, -2] });       // the size, on the rectangle itself
+  tag.setLatLng(ground(...cam, (x0 + x1) / 2 * TILE, y0 * TILE)).setContent(text(`${x1 - x0} × ${y1 - y0}`)).addTo(mineLayer);
+
+  $("sTiles").textContent = n.toLocaleString();
+  $("sDims").textContent = `${x1 - x0} × ${y1 - y0}, ${(n * TILE_KM2).toLocaleString(undefined, { maximumFractionDigits: n * TILE_KM2 < 10 ? 1 : 0 })} km²`;
+  $("sTime").textContent = duration(n * SECONDS_PER_TILE);
+  $("sCost").textContent = `$${(n * DOLLARS_PER_TILE).toFixed(2)}`;
 
   const size = $("sizeNote");
-  size.className = "note";
-  if (n < 100) size.textContent = "Small. A first area of 100 to 500 tiles shows more of the city.";
+  size.className = "hint";
+  if (n < 100) size.textContent = "A bit small. 100 to 500 tiles makes a good first area.";
   else if (n <= 500) { size.textContent = "A good size for a first area."; size.classList.add("ok"); }
-  else if (n <= 3000) size.textContent = "Large for a first area. 100 to 500 tiles is a good start; you can claim the rest later.";
-  else { size.textContent = "Over 3,000 tiles: a long draw. Claim a smaller area first and the rest later."; size.classList.add("warn"); }
+  else if (n <= 3000) size.textContent = "Large for a first area. Start with 100 to 500 tiles and claim the rest later.";
+  else { size.textContent = "A very long draw. Start with 100 to 500 tiles and claim the rest later."; size.classList.add("warn"); }
 
   const p = problems();
   $("problem").hidden = !p.length;
-  $("problem").textContent = p.join(" ");
+  $("problem").textContent = p.join("\n");
   $("claimBtn").disabled = p.length > 0;
   updateAgentText();
 }
 
 // ---------------------------------------------------------------- the claim and the agent text
 
+const areaSlug = () => slugify(fields.area.value);
+
+function nameCity(name, typed) {      // a new city's name, and its slug until the contributor writes their own
+  if (!typed) fields.name.value = name;
+  fields.name.dataset.mine = name;
+  fields.name.dataset.auto = typed ? "" : "1";
+  if (fields.city.dataset.typed !== "1") fields.city.value = fields.city.dataset.mine = slugify(name);
+}
+
 for (const k of ["city", "name", "area", "gpu"]) fields[k].addEventListener("input", () => {
-  if (!state.city && (k === "city" || k === "name")) fields[k].dataset.mine = fields[k].value;
+  if (!state.city && k === "name") nameCity(fields.name.value, true);
+  if (!state.city && k === "city") { fields.city.dataset.mine = fields.city.value; fields.city.dataset.typed = fields.city.value ? "1" : ""; }
   if (state.rect) render(); else updateAgentText();
 });
 
 $("claimBtn").addEventListener("click", () => {
-  const missing = ["city", "name", "area"].filter((k) => !fields[k].value.trim());
+  const missing = ["name", "area", "city"].filter((k) => !fields[k].value.trim());
   if (missing.length) {
     $("problem").hidden = false;
-    $("problem").textContent = `Fill in the ${missing.join(", ")} first.`;
+    $("problem").textContent = `Fill in the ${missing.map((k) => ({ name: "city", area: "area name", city: "city slug" })[k]).join(" and the ")} first.`;
+    if (missing[0] === "city") fields.city.closest("details").open = true;
     fields[missing[0]].focus();
     return;
   }
   const v = (k) => fields[k].value.trim();
   const q = new URLSearchParams({
-    template: "claim.yml", title: `Claim: ${v("name")} / ${v("area")}`,
-    city: v("city"), name: v("name"), area: v("area"), lat: fmtDeg(state.camera[0]), lon: fmtDeg(state.camera[1]),
+    template: "claim.yml", title: `Claim: ${v("name")} / ${areaSlug()}`,
+    city: v("city"), name: v("name"), area: areaSlug(), lat: fmtDeg(state.camera[0]), lon: fmtDeg(state.camera[1]),
     x0: state.rect[0], y0: state.rect[1], x1: state.rect[2], y1: state.rect[3], gpu: v("gpu"),
   });
   window.open(`https://github.com/${REPO}/issues/new?${q}`, "_blank", "noopener");
 });
 
 function updateAgentText() {
-  const city = fields.city.value.trim() || "<city>", area = fields.area.value.trim() || "<area>";
+  const city = fields.city.value.trim() || "<city>", area = areaSlug() || "<area>";
   $("agentText").textContent = [
     "Help me draw part of a city for isoworld.xyz.",
     "",
@@ -358,54 +400,218 @@ function updateAgentText() {
 $("copyBtn").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText($("agentText").textContent);
-    $("copied").textContent = "Copied.";
+    $("copied").textContent = $("copyLabel").textContent = "Copied";
+    $("copyBtn").classList.add("done");
   } catch {
     getSelection().selectAllChildren($("agentText"));
-    $("copied").textContent = "Selected: press Ctrl+C or ⌘C.";
+    $("copied").textContent = $("copyLabel").textContent = "Press Ctrl+C or ⌘C";
   }
-  setTimeout(() => { $("copied").textContent = ""; }, 2500);
+  setTimeout(() => { $("copied").textContent = ""; $("copyLabel").textContent = "Copy"; $("copyBtn").classList.remove("done"); }, 2500);
 });
 
-// ---------------------------------------------------------------- place search (Nominatim: on submit only, at most once a second)
+// ---------------------------------------------------------------- finding a city
+// Typing searches the cities on the map and the list in places.json at once. "Search every place" asks Nominatim:
+// only on that explicit choice, and at most once a second.
 
-let lastSearch = 0;
-$("search").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const q = $("q").value.trim();
-  if (!q || Date.now() - lastSearch < 1100) return;
-  lastSearch = Date.now();
-  $("go").disabled = true;
-  setTimeout(() => { $("go").disabled = false; }, 1100);
-  const out = $("results");
-  out.replaceChildren(text("Searching…"));
-  try {
-    const r = await fetch("https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q, format: "jsonv2", limit: "5" }));
-    const found = await r.json();
-    out.replaceChildren(...(found.length ? found.map(resultButton) : [text("Nothing found.")]));
-  } catch {
-    out.replaceChildren(text("Search failed. Pan the map instead."));
-  }
-});
+const q = $("q"), menu = $("results");
+const fold = (s) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const people = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 2 });
+const country = (() => {
+  try { const names = new Intl.DisplayNames(["en"], { type: "region" }); return (cc) => { try { return names.of(cc); } catch { return cc; } }; }
+  catch { return (cc) => cc; }
+})();
 
-function resultButton(f) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = f.display_name;
-  b.onclick = () => {
-    const [s, n, w, e] = f.boundingbox.map(Number);
-    fit([[s, w], [n, e]], { maxZoom: 14 });
-    $("results").replaceChildren();
-    if (!state.city && !fields.name.value && f.name) {
-      fields.name.value = fields.name.dataset.mine = f.name;
-      fields.city.value = fields.city.dataset.mine = slugify(f.name);
-    }
-    updateAgentText();
-  };
-  return b;
+let places = null, placesLoading = null;      // [{name, key, cc, region, lat, lon, pop}], largest first
+function loadPlaces() {
+  placesLoading ||= fetch("places.json").then((r) => r.json()).then((d) => {
+    places = d.places.map(([name, cc, region, lat, lon, pop]) => ({ name, key: fold(name), cc, region: d.regions[region], lat, lon, pop }));
+  }).catch(() => { places = []; }).then(paintMenu);
 }
 
+let options = [], active = -1, open = false, found = null, busy = false, lastSearch = 0;
+
+function suggest() {
+  const raw = q.value.trim(), k = fold(raw), out = [];
+  for (const c of state.cities) if (!k || fold(c.name).includes(k) || c.city.includes(k)) out.push({ kind: "city", c });
+  out.length = Math.min(out.length, 5);
+  if (k.length < 2) return out;
+  if (found && found.q === raw) return out.concat(found.items.map((f) => ({ kind: "osm", f })));
+  const first = [], inside = [];
+  for (const p of places || []) {
+    if (state.cities.some((c) => fold(c.name) === p.key && Math.hypot(...enuKm(c.camera, [p.lat, p.lon])) < 40)) continue;     // already listed above
+    if (p.key.startsWith(k)) first.push(p);
+    else if (k.length >= 3 && (p.key.includes(" " + k) || p.key.includes("-" + k))) inside.push(p);
+  }
+  for (const p of first.concat(inside).slice(0, 6)) out.push({ kind: "place", p, k });
+  return out.concat({ kind: "more", raw });
+}
+
+function paintMenu() {
+  const raw = q.value.trim();
+  $("search").classList.toggle("filled", !!q.value);
+  $("search").classList.toggle("busy", busy);
+  $("clearQ").hidden = !q.value || busy;
+  options = open ? suggest() : [];
+  const searched = found && found.q === raw && raw.length >= 2;
+  if (active >= options.length || active < 0) active = options.length ? 0 : -1;
+  const rows = [];
+  let last = "";
+  options.forEach((o, i) => {
+    const group = o.kind === "city" ? "On the map" : o.kind === "place" ? "Cities" : o.kind === "osm" ? "Places" : "";
+    if (group && group !== last) rows.push(el("div", "group", group));
+    last = group;
+    rows.push(optionRow(o, i));
+  });
+  if (searched && !found.items.length) rows.push(el("div", "empty", found.failed ? "The search failed. Pan the map instead." : `Nothing found for "${raw}".`));
+  menu.replaceChildren(...rows);
+  menu.hidden = !rows.length;
+  q.setAttribute("aria-expanded", String(!menu.hidden));
+  if (active >= 0 && !menu.hidden) q.setAttribute("aria-activedescendant", `opt-${active}`); else q.removeAttribute("aria-activedescendant");
+}
+
+function el(tag, cls, ...kids) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.append(...kids);
+  return e;
+}
+
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  svg.setAttribute("class", "ico");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function marked(name, k) {            // the typed letters, picked out in the name
+  const at = fold(name).indexOf(k);
+  if (at < 0 || fold(name).length !== name.length) return [name];
+  return [name.slice(0, at), el("mark", "", name.slice(at, at + k.length)), name.slice(at + k.length)];
+}
+
+function optionRow(o, i) {
+  let row;
+  if (o.kind === "city") {
+    const n = o.c.areas.length;
+    row = el("div", "opt", icon("tiles"), el("span", "main", el("b", "", o.c.name), el("small", "", `${n} ${n === 1 ? "area" : "areas"} claimed`)), el("span", "tag on", "on the map"));
+  } else if (o.kind === "place") {
+    const where = [o.p.region, country(o.p.cc)].filter(Boolean).join(", ");
+    row = el("div", "opt", icon("pin"), el("span", "main", el("b", "", ...marked(o.p.name, o.k)), el("small", "", where)), el("span", "tag", people.format(o.p.pop * 1000)));
+  } else if (o.kind === "osm") {
+    const [head, ...rest] = o.f.display_name.split(", ");
+    row = el("div", "opt", icon("pin"), el("span", "main", el("b", "", o.f.name || head), el("small", "", rest.join(", "))), el("span", "tag", (o.f.addresstype || o.f.type || "").replace(/_/g, " ")));
+  } else {
+    row = el("div", "opt more", icon("globe"), el("span", "main", el("span", "", "Search every place for ", el("b", "", `"${o.raw}"`))), el("kbd", "", "Enter"));
+    if (options.length > 1) row.lastChild.remove();          // Enter takes the first row
+  }
+  row.id = `opt-${i}`;
+  row.setAttribute("role", "option");
+  row.setAttribute("aria-selected", String(i === active));
+  row.addEventListener("mousedown", (e) => e.preventDefault());        // keep the focus in the box
+  row.addEventListener("mousemove", () => { if (active !== i) { active = i; for (const r of menu.querySelectorAll(".opt")) r.setAttribute("aria-selected", String(r === row)); } });
+  row.addEventListener("click", () => pick(o));
+  return row;
+}
+
+function pick(o) {
+  if (o.kind === "more") return searchEverywhere(o.raw);
+  if (o.kind === "city") {
+    q.value = o.c.name;
+    chooseCity(o.c.city);
+  } else if (o.kind === "place") {
+    goTo(o.p.name, L.latLng(o.p.lat, o.p.lon).toBounds(18000), 13);
+  } else {
+    const [s, n, w, e] = o.f.boundingbox.map(Number);
+    goTo(o.f.name || o.f.display_name.split(", ")[0], [[s, w], [n, e]], 14);
+  }
+  open = false;
+  paintMenu();
+  q.blur();
+}
+
+function goTo(name, bounds, maxZoom) {        // somewhere in the chosen city, or else a new city
+  const c = L.latLngBounds(bounds).getCenter(), at = [c.lat, c.lng];
+  q.value = name;
+  if (state.city && Math.hypot(...enuKm(state.city.camera, at)) < 40) return fit(bounds, { maxZoom });
+  if (state.city) chooseCity("");
+  dropFarRect(at);
+  if (!fields.name.value || fields.name.dataset.auto === "1") nameCity(name, false);
+  fit(bounds, { maxZoom });
+  resnap();
+}
+
+function dropFarRect(at) {            // a rectangle left behind in another city is no use here
+  if (!state.corners || Math.hypot(...enuKm(at, centre(state.corners))) < 80) return;
+  state.corners = null;
+  if (!state.city) { state.camera = null; state.cameraAuto = true; }
+}
+
+async function searchEverywhere(raw) {
+  if (busy) return;
+  busy = true;
+  paintMenu();
+  const wait = 1100 - (Date.now() - lastSearch);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastSearch = Date.now();
+  try {
+    const r = await fetch("https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q: raw, format: "jsonv2", limit: "6" }));
+    if (!r.ok) throw new Error(r.status);
+    found = { q: raw, items: await r.json() };
+  } catch {
+    found = { q: raw, items: [], failed: true };
+  }
+  busy = false;
+  active = Math.max(0, suggest().findIndex((o) => o.kind === "osm"));
+  paintMenu();
+}
+
+q.addEventListener("focus", () => { loadPlaces(); open = true; active = 0; paintMenu(); q.select(); });
+q.addEventListener("blur", () => { open = false; paintMenu(); });
+q.addEventListener("input", () => { open = true; active = 0; paintMenu(); });
+q.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (!open) { open = true; return paintMenu(); }
+    if (!options.length) return;
+    active = (active + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length;
+    paintMenu();
+    $(`opt-${active}`)?.scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Escape") {
+    if (open && !menu.hidden) { open = false; paintMenu(); } else q.blur();
+  }
+});
+$("search").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!open) { open = true; paintMenu(); }
+  if (options[active]) pick(options[active]);
+});
+$("clearQ").addEventListener("mousedown", (e) => e.preventDefault());
+$("clearQ").addEventListener("click", () => { q.value = ""; found = null; q.focus(); open = true; paintMenu(); });
+addEventListener("keydown", (e) => {          // "/" jumps to the search
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+  e.preventDefault();
+  q.focus();
+});
+
 function slugify(s) {
-  return s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+  return fold(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+}
+
+// ---------------------------------------------------------------- the little drawing in the corner
+
+{
+  const art = ["......g......", "..b...g..r...", "..b.c.g..r.c.", "t.b.c.gb.r.ct", "ttbbcbgbrrcct", "ppdddddddddpp", "sssssssssssss", "ssswsssssswss"];
+  const colours = { g: "#8fb3cf", b: "#e2d2b3", c: "#a9a59c", r: "#d9825b", t: "#3f7d4c", p: "#86b86c", d: "#5b6675", s: "#0b5596", w: "#2f7fc0" };
+  let i = 0;
+  $("pixels").append(...art.join("").split("").map((ch) => {
+    const px = document.createElement("i");
+    if (ch === ".") { px.style.visibility = "hidden"; return px; }
+    px.style.setProperty("--c", colours[ch]);
+    px.style.setProperty("--i", i++);
+    if (ch === "w") px.className = "sea";
+    return px;
+  }));
 }
 
 // ---------------------------------------------------------------- the city's tile grid when zoomed in
