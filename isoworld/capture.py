@@ -95,6 +95,12 @@ def _have(folder, x, y, binding):
     return rec.get('binding') == binding and all((folder / n).is_file() and pack.sha(folder / n) == h for n, h in rec['files'].items())
 
 
+def missing(area, shots, folder='shots'):
+    """The shots that are not on disk yet."""
+    binding, _ = bind(area); sd = capture_dir(area) / folder
+    return [s for s in shots if not _have(sd, *s, binding)]
+
+
 def render(area, shots, folder='shots'):
     """One renderer session for the shots that are not on disk yet. Returns the session record or None."""
     key = google_key()

@@ -76,7 +76,7 @@ def capture_area(area, blocks, ring, say):
     """Every shot the area needs, then a second look where the first left real holes. Returns the session records."""
     _, conf = capture.bind(area); sessions = []
     def sessions_for(shots, folder, what):
-        shots = [s for s in shots]
+        shots = capture.missing(area, shots, folder)                 # nothing is said or asked of Google for shots already here
         for i in range(0, len(shots), SESSION_SHOTS):
             say(f'{what}: shots {i + 1} to {min(i + SESSION_SHOTS, len(shots))} of {len(shots)}')
             s = capture.render(area, shots[i:i + SESSION_SHOTS], folder)
