@@ -142,6 +142,19 @@ input[type="number"] { font-family: var(--mono); font-size: 14px; padding: 9px 8
 .step:last-child::after { display: none; }
 .step.now::before { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .step h2 { margin: 0 0 4px; font: 600 19px/26px var(--display); letter-spacing: -.01em; }
+/* Later steps show their title only; finished steps show a tick and one line. */
+.step.later { padding-bottom: 14px; }
+.step.later h2 { font-size: 16px; font-weight: 500; color: var(--faint); }
+.step.later .open, .step.done .open { display: none; }
+.step.done.keep .open { display: block; }
+.step.later::after { top: 32px; bottom: 4px; }
+.step.done { padding-bottom: 16px; }
+.step.done::before { content: "\2713"; border-color: var(--ok); color: var(--ok); }
+.step.done h2 { font-size: 16px; font-weight: 500; color: var(--muted); }
+.summary { margin-top: 0; font-size: 14px; color: var(--muted); }
+button.link { padding: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#claimStatus { font-size: 14.5px; }
+#claimStatus.ok { color: var(--ok); }
 .step > p { font-size: 14.5px; }
 .step .row { margin-top: 10px; }
 
@@ -149,9 +162,11 @@ input[type="number"] { font-family: var(--mono); font-size: 14px; padding: 9px 8
 .stats > div { padding: 12px 12px 12px 14px; min-width: 0; }
 .stats > div + div { border-left: 1px solid var(--line); }
 .stats dt { font-size: 12px; color: var(--muted); }
-.stats dd { margin: 3px 0 2px; font: 600 23px/1.15 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats dd { margin: 3px 0 2px; font: 600 23px/27px var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stats dd.est::before { content: "\2248"; margin-right: 3px; font-weight: 400; color: var(--faint); }
 .stats span { display: block; font-size: 11.5px; line-height: 1.3; color: var(--faint); }
+.stats span b { display: inline-block; font-weight: inherit; white-space: nowrap; }
+.stats span b:first-child { margin-right: 6px; }
 .hint { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
 .hint.ok { color: var(--ok); }
 .hint.warn { color: var(--warn); }
@@ -172,7 +187,7 @@ details.more .hint { font-size: 12.5px; }
 .code button.done { background: var(--ok); color: #06210f; }
 .code pre::first-line { color: var(--ink); }
 
-.need { margin-top: 6px; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); }
+.need { margin: 2px 0 24px; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); }
 .need h3, .credits summary { font: 500 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
 .need h3 { margin: 0 0 10px; }
 .need ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; font-size: 14px; color: var(--muted); }
@@ -222,6 +237,6 @@ footer { margin-top: 16px; font-size: 12.5px; color: var(--faint); }
   .banner { padding-right: 16px; }
   .legend { left: 10px; top: 10px; bottom: auto; gap: 10px; font-size: 11.5px; padding: 6px 9px; }
   .mobile-only { display: block; }
-  .stats dd { font-size: 19px; }
+  .stats dd { font-size: 19px; line-height: 23px; }
   .need ul { grid-template-columns: 1fr; }
 }

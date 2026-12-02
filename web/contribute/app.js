@@ -66,6 +66,7 @@ async function loadRegistry() {
   }
   knownCities();
   drawClaims();
+  restoreClaim();
 }
 
 function knownCities() {          // the cities already on the map, one tap away
@@ -304,6 +305,16 @@ function duration(s) {
   return h >= 48 ? `${Math.round(s / 86400 * 10) / 10} days` : h ? `${h}h ${String(m).padStart(2, "0")}m` : `${Math.max(1, m)} min`;
 }
 
+// The three big numbers shrink to fit their box: "20.5 days" is wider than "3h 18m".
+function fitStats() {
+  for (const dd of document.querySelectorAll(".stats dd")) {
+    dd.style.fontSize = "";
+    let size = parseFloat(getComputedStyle(dd).fontSize);
+    while (dd.scrollWidth > dd.clientWidth && size > 12) dd.style.fontSize = `${--size}px`;
+  }
+}
+addEventListener("resize", fitStats);
+
 function render() {
   mineLayer.clearLayers();
   placeCameraMarker();
@@ -328,22 +339,25 @@ function render() {
   tag.setLatLng(ground(...cam, (x0 + x1) / 2 * TILE, y0 * TILE)).setContent(text(`${x1 - x0} × ${y1 - y0}`)).addTo(mineLayer);
 
   $("sTiles").textContent = n.toLocaleString();
-  $("sDims").textContent = `${x1 - x0} × ${y1 - y0}, ${(n * TILE_KM2).toLocaleString(undefined, { maximumFractionDigits: n * TILE_KM2 < 10 ? 1 : 0 })} km²`;
+  $("sDims").replaceChildren(el("b", "", `${x1 - x0} × ${y1 - y0}`), el("b", "", `${(n * TILE_KM2).toLocaleString(undefined, { maximumFractionDigits: n * TILE_KM2 < 10 ? 1 : 0 })} km²`));
   $("sTime").textContent = duration(n * SECONDS_PER_TILE);
-  $("sCost").textContent = `$${(n * DOLLARS_PER_TILE).toFixed(2)}`;
+  const cost = n * DOLLARS_PER_TILE;
+  $("sCost").textContent = cost < 100 ? `$${cost.toFixed(2)}` : `$${Math.round(cost).toLocaleString()}`;
+  fitStats();
 
   const size = $("sizeNote");
   size.className = "hint";
   if (n < 100) size.textContent = "A bit small. 100 to 500 tiles makes a good first area.";
   else if (n <= 500) { size.textContent = "A good size for a first area."; size.classList.add("ok"); }
-  else if (n <= 3000) size.textContent = "Large for a first area. Start with 100 to 500 tiles and claim the rest later.";
-  else { size.textContent = "A very long draw. Start with 100 to 500 tiles and claim the rest later."; size.classList.add("warn"); }
+  else if (n <= 3000) size.textContent = "Large for a first area. A city is drawn in pieces: start with 100 to 500 tiles, then claim the next piece beside it.";
+  else { size.textContent = "A very long draw. A city is drawn in pieces: start with 100 to 500 tiles, then claim the next piece beside it."; size.classList.add("warn"); }
 
   const p = problems();
   $("problem").hidden = !p.length;
   $("problem").textContent = p.join("\n");
   $("claimBtn").disabled = p.length > 0;
   updateAgentText();
+  paintSteps();
 }
 
 // ---------------------------------------------------------------- the claim and the agent text
@@ -379,15 +393,78 @@ $("claimBtn").addEventListener("click", () => {
     x0: state.rect[0], y0: state.rect[1], x1: state.rect[2], y1: state.rect[3], gpu: v("gpu"),
   });
   window.open(`https://github.com/${REPO}/issues/new?${q}`, "_blank", "noopener");
+  claim = { city: v("city"), name: v("name"), area: areaSlug(), tiles: (state.rect[2] - state.rect[0]) * (state.rect[3] - state.rect[1]),
+            rect: state.rect, camera: state.camera, corners: state.corners, copied: false };
+  store.set(claim);
+  paintSteps();
+  updateAgentText();
+  $("step2").scrollIntoView({ block: "nearest", behavior: still.matches ? "auto" : "smooth" });
 });
 
+// The page remembers the claim it opened, in this browser only, so coming back after the approval shows the next step.
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem("isoworld.claim")); } catch { return null; } },
+  set(v) { try { localStorage.setItem("isoworld.claim", JSON.stringify(v)); } catch { /* private window: the page still works */ } },
+};
+let claim = store.get();
+if (claim && !(claim.city && claim.area && Array.isArray(claim.rect) && Array.isArray(claim.camera) && Array.isArray(claim.corners))) claim = null;
+
+function registered() {          // the claim's entry in the registry: there once we have approved it
+  return claim ? state.cities.find((c) => c.city === claim.city)?.areas.find((a) => a.area === claim.area) || null : null;
+}
+
+// One step is open at a time. Later steps show only their title; finished ones a tick and one line.
+function paintSteps() {
+  const reg = registered(), st = reg?.state;
+  const now = !claim ? 1 : st === "published" || st === "pilot-approved" ? 4 : reg && claim.copied ? 3 : 2;
+  for (let i = 1; i <= 4; i++) $(`step${i}`).className = `step ${i < now ? "done" : i === now ? "now" : "later"}`;
+  if (claim && now > 2) $("step2").classList.add("keep");          // the text stays at hand while the area is being drawn
+  $("s1open").hidden = !!claim;
+  $("s1done").hidden = !claim;
+  if (!claim) return;
+  $("s1text").textContent = `${claim.name} / ${claim.area}, ${claim.tiles.toLocaleString()} tiles.`;
+  $("claimStatus").className = reg ? "ok" : "";
+  $("claimStatus").textContent = st === "pilot-approved" ? "Your test tiles are approved. Paste this into your coding agent to draw the whole area."
+    : reg ? "Your claim is approved. Paste this into Claude Code, Codex or similar."
+    : "Finish the claim on GitHub. We answer on your issue. Once it is approved, paste this into Claude Code, Codex or similar.";
+  $("liveText").textContent = st === "published" ? "Your area is on the map. Claim the next piece beside it whenever you like."
+    : "Your agent draws the whole area and uploads the tiles. We publish them on the city's own subdomain.";
+}
+
+$("editClaim").addEventListener("click", () => {
+  claim = null;
+  store.set(null);
+  paintSteps();
+  updateAgentText();
+});
+
+function restoreClaim() {        // after the registry has loaded
+  if (!claim) return paintSteps();
+  if (state.cities.some((c) => c.city === claim.city)) {
+    chooseCity(claim.city);
+    if (!registered()) { state.corners = claim.corners; resnap(); }
+  } else {
+    nameCity(claim.name, false);
+    fields.city.value = fields.city.dataset.mine = claim.city;
+    state.cameraAuto = false;
+    state.camera = claim.camera;
+    state.corners = claim.corners;
+    resnap();
+    fit(L.latLngBounds(tileQuad(...claim.camera, ...claim.rect)).pad(0.6));
+  }
+  fields.area.value = claim.area;
+  paintSteps();
+  updateAgentText();
+}
+
 function updateAgentText() {
-  const city = fields.city.value.trim() || "<city>", area = areaSlug() || "<area>";
+  const city = claim?.city || fields.city.value.trim() || "<city>", area = claim?.area || areaSlug() || "<area>";
+  const st = registered()?.state;
   $("agentText").textContent = [
-    "Help me draw part of a city for isoworld.xyz.",
+    st === "pilot-approved" ? "Help me draw the rest of my area for isoworld.xyz. My test tiles are approved." : "Help me draw part of a city for isoworld.xyz.",
     "",
     `Repository: https://github.com/${REPO}`,
-    `My area: cities/${city}/${area}.toml (it appears in the repository once my claim is approved)`,
+    `My area: cities/${city}/${area}.toml` + (registered() ? "" : " (it appears in the repository once my claim is approved)"),
     "",
     "Clone the repository, read AGENTS.md and follow it.",
     "",
@@ -402,6 +479,7 @@ $("copyBtn").addEventListener("click", async () => {
     await navigator.clipboard.writeText($("agentText").textContent);
     $("copied").textContent = $("copyLabel").textContent = "Copied";
     $("copyBtn").classList.add("done");
+    if (claim && !claim.copied) { claim.copied = true; store.set(claim); paintSteps(); }
   } catch {
     getSelection().selectAllChildren($("agentText"));
     $("copied").textContent = $("copyLabel").textContent = "Press Ctrl+C or ⌘C";
@@ -633,3 +711,4 @@ map.on("moveend", drawGrid);
 
 loadRegistry();
 updateAgentText();
+paintSteps();

@@ -59,9 +59,22 @@
   </header>
 
   <div class="body">
+    <section class="need" id="need">
+      <h3>What you need</h3>
+      <ul>
+        <li><b>16 GB</b> NVIDIA GPU <small>or rent one, about $0.01 a tile</small></li>
+        <li><b>16 GB</b> of RAM, <b>60 GB</b> of disk</li>
+        <li>A Google <b>Map Tiles</b> key <small>the free tier is enough</small></li>
+        <li>A <b>GitHub</b> account</li>
+        <li class="wide"><small>Linux. A 24 GB Apple Silicon Mac also works, at about 10 minutes a tile. AMD cards are supported but not tested yet. A built-in self-test checks your machine first.</small></li>
+      </ul>
+    </section>
+
     <ol class="steps">
-      <li class="step now">
+      <li class="step now" id="step1">
         <h2>Mark your area</h2>
+        <p class="summary" id="s1done" hidden><span id="s1text"></span> <button class="link" id="editClaim">Change</button></p>
+        <div id="s1open">
         <p class="mobile-only warn">This part works best on a computer.</p>
         <div class="row">
           <button class="primary" id="drawBtn" aria-pressed="false"><svg class="ico"><use href="#i-draw"/></svg><span id="drawLabel">Draw a rectangle</span></button>
@@ -71,8 +84,8 @@
         <div id="selection" hidden>
           <dl class="stats">
             <div><dt>Tiles</dt><dd id="sTiles"></dd><span id="sDims"></span></div>
-            <div><dt>Drawing time</dt><dd class="est" id="sTime"></dd><span>on an RTX 5070 Ti</span></div>
-            <div><dt>Rented GPU</dt><dd class="est" id="sCost"></dd><span>on an RTX 4090</span></div>
+            <div><dt>Drawing time</dt><dd class="est" id="sTime"></dd><span>RTX 5070 Ti</span></div>
+            <div><dt>Rented GPU</dt><dd class="est" id="sCost"></dd><span>RTX 4090</span></div>
           </dl>
           <p class="hint" id="sizeNote"></p>
 
@@ -98,39 +111,31 @@
           <p class="problem" id="problem" role="alert" hidden></p>
           <button class="primary wide" id="claimBtn">Claim this area on GitHub<svg class="ico"><use href="#i-out"/></svg></button>
         </div>
-      </li>
-
-      <li class="step">
-        <h2>Give this to your coding agent</h2>
-        <p>Once we approve your claim, paste this into Claude Code, Codex or similar.</p>
-        <div class="code">
-          <button id="copyBtn"><svg class="ico"><use href="#i-copy"/></svg><span id="copyLabel">Copy</span></button>
-          <pre id="agentText"></pre>
         </div>
-        <span class="sr" id="copied" role="status"></span>
       </li>
 
-      <li class="step">
+      <li class="step later" id="step2">
+        <h2>Give this to your coding agent</h2>
+        <div class="open">
+          <p id="claimStatus"></p>
+          <div class="code">
+            <button id="copyBtn"><svg class="ico"><use href="#i-copy"/></svg><span id="copyLabel">Copy</span></button>
+            <pre id="agentText"></pre>
+          </div>
+          <span class="sr" id="copied" role="status"></span>
+        </div>
+      </li>
+
+      <li class="step later" id="step3">
         <h2>We check a few test tiles</h2>
-        <p>Your agent draws three or four small blocks first. If they match the style, it draws the rest.</p>
+        <div class="open"><p>Your agent draws a few small blocks and posts them to your GitHub issue. We answer there.</p></div>
       </li>
 
-      <li class="step">
-        <h2>Your city goes live</h2>
-        <p>You upload the tiles and we publish them on their own subdomain.</p>
+      <li class="step later" id="step4">
+        <h2>Your area goes live</h2>
+        <div class="open"><p id="liveText">Your agent draws the whole area and uploads the tiles. We publish them on the city's own subdomain.</p></div>
       </li>
     </ol>
-
-    <section class="need">
-      <h3>You need</h3>
-      <ul>
-        <li><b>16 GB</b> NVIDIA GPU <small>or rent one, about $0.01 a tile</small></li>
-        <li><b>16 GB</b> of RAM, <b>60 GB</b> of disk</li>
-        <li>A Google <b>Map Tiles</b> key <small>the free tier is enough</small></li>
-        <li>A <b>GitHub</b> account</li>
-        <li class="wide"><small>Linux. A 24 GB Apple Silicon Mac also works, at about 10 minutes a tile. AMD cards are supported but not tested yet. A built-in self-test checks your machine first.</small></li>
-      </ul>
-    </section>
 
     <a class="donate" id="donate" target="_blank" rel="noopener">
       <svg class="ico"><use href="#i-cup"/></svg>
