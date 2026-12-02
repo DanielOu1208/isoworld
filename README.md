@@ -21,22 +21,35 @@ and the upload are not built yet.
 
 ## What you need
 
-- A 16 GB NVIDIA GPU (or a rented one), 32 GB of RAM, 60 GB of free disk, Linux.
-- Your own Google Map Tiles API key. The free allowance covers a whole city.
-- A GitHub account.
+| | Minimum | Status |
+| --- | --- | --- |
+| NVIDIA GPU | 16 GB of GPU memory, 32 GB of RAM, Linux | Tested: the Vancouver map was drawn this way |
+| AMD GPU | 16 GB of GPU memory, 32 GB of RAM, Linux with ROCm 7.2 | Not tested yet |
+| Apple Silicon Mac | 32 GB of memory | Not tested yet |
+| A rented NVIDIA GPU | the same as above | Works; about $0.01 a tile on an RTX 4090 (estimate) |
+
+Everyone also needs 60 GB of free disk (the model is 23 GB), `git`, `node` 20 or newer, `uv`, `gh`, a Google Map
+Tiles API key (the free allowance covers a whole city) and a GitHub account. Windows may work through WSL 2 with an
+NVIDIA card; nobody has tried it.
+
+The weights, the LoRA and every setting are the same on all of them. `isoworld selftest` draws one fixed picture and
+tells you in a few minutes whether your machine draws the style; nothing else runs until it passes.
 
 ## Why you cannot change the look
 
 Every map on isoworld.xyz should look like one map. So the camera, the model, its settings and prompt,
 the water and the checks are fixed in a *style pack* ([stylepack/v1.json](stylepack/v1.json)), and
-every run verifies its code and model against it. An area file holds only facts about the place. You
+every run verifies its code and model against it. The hardware is yours to choose: the pack fixes what is
+drawn, and the self-test proves your machine draws it the same way. An area file holds only facts about the place. You
 are free to fork this and draw anything you like with it; it just won't be listed here.
 
 ## Commands
 
     isoworld doctor     is this machine ready?
     isoworld setup      install style pack v1 (about 23 GB)
+    isoworld selftest   does this machine draw the style? (a few minutes, no Google request)
     isoworld pilot      capture and draw the pilot blocks of an area
+    isoworld preview    look at your finished tiles on your own computer, before anything is uploaded
     isoworld status     where an area stands
 
 ## Licences

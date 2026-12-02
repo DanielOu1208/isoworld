@@ -3,7 +3,7 @@ before anyone spends the time to draw the whole area."""
 import json, subprocess, time
 import numpy as np
 from PIL import Image
-from . import capture, draw, frame, gates, pack
+from . import capture, draw, frame, gates, pack, selftest
 
 
 def canvas_of(block, ring):
@@ -29,7 +29,7 @@ def water_fill(area, drawn, render, height, origin):
 
 
 def run(area, say=lambda *a: None):
-    p = pack.check_code(); pack.verify_model()
+    p = pack.check_code(); machine = selftest.require(); pack.verify_model()
     if not area.pilot: raise capture.CaptureError('the area file has no [pilot] blocks yet: the maintainers add them when they approve the claim')
     ring = p['canvas']['ring_px']; canv = {b: canvas_of(b, ring) for b in area.pilot}
     _, conf = capture.bind(area); sessions = []; t0 = time.monotonic()
@@ -60,7 +60,7 @@ def run(area, say=lambda *a: None):
         blocks[name] = dict(tile=list(b), box=box, holes_share=round(float(hole[inner].mean()), 5), passed=g['passed'], failed_tiles=g['failed_tiles'], tiles=g['tiles'],
                             water=wrep, seconds=rec.get('total_s'), windows=rec.get('windows'), drawn_sha256=rec.get('drawn_sha256'), sheet=f'{name}.jpg')
     result = dict(kind='pilot', city=area.city, area=area.area, camera=[area.lat, area.lon], tiles=[area.x0, area.y0, area.x1, area.y1],
-                  pack=p['version'], model_manifest_sha256=p['model_manifest_sha256'], code=commit(), google_root_requests=capture.roots_used(area), capture=sessions,
+                  pack=p['version'], model_manifest_sha256=p['model_manifest_sha256'], code=commit(), machine=machine, google_root_requests=capture.roots_used(area), capture=sessions,
                   seconds=round(time.monotonic() - t0), passed=all(b['passed'] for b in blocks.values()), blocks=blocks)
     (out / 'pilot.json').write_text(json.dumps(result, indent=1))
     return result

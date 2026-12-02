@@ -1,12 +1,13 @@
 """Maintainer tool: freeze a style pack from the model folder the Vancouver map was drawn with.
 
     build_pack.py MODEL_ROOT MODEL_MANIFEST.json SETTINGS.json OUT_DIR
+    build_pack.py repin        after a change to the pinned code: write the package lists and the new hashes into v1.json
 
 Writes stylepack/v1.json and stylepack/v1-model-manifest.json into the repo and, into OUT_DIR, the two files we
 have to host ourselves: `pack-v1-tree.tar.gz` (toolkit code, model configs and tokenizer: everything in the model
 folder except the weights) and the LoRA. The three base weight files are public and are fetched from Hugging Face
 at a pinned revision. Nothing here is derived from Google's tiles."""
-import gzip, hashlib, io, json, shutil, sys, tarfile
+import gzip, hashlib, io, json, re, shutil, sys, tarfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -17,6 +18,12 @@ WEIGHTS = {  # path in the model folder -> path in the Comfy-Org repository
     'ai-toolkit/models/vae/qwen_image_2.1_vae_bf16.safetensors': 'vae/qwen_image_2.1_vae_bf16.safetensors',
 }
 SKIP_DIRS = {'.git', '__pycache__', 'node_modules'}
+PLATFORMS = {  # the same pins on every machine; only the build of PyTorch and the GPU libraries beside it differ
+    'linux-cuda': dict(tag='+cu130', extra_index='https://download.pytorch.org/whl/cu130', status='reference: the Vancouver map was drawn on it'),
+    'linux-rocm': dict(tag='+rocm7.2', extra_index='https://download.pytorch.org/whl/rocm7.2', status='untested'),
+    'macos-arm64': dict(tag='', extra_index=None, status='untested'),
+}
+NVIDIA_ONLY = re.compile(r'(nvidia-|cuda-|triton==)')
 
 
 def sha(path, block=1 << 22):
@@ -34,6 +41,28 @@ def tree_members(root, lora):
         if SKIP_DIRS & set(rel.parts) or str(rel) in WEIGHTS or str(rel) == lora: continue
         if p.is_symlink() or p.is_file(): out.append(rel)
     return out
+
+
+def code_pins():
+    """Everything in the pack that is a hash of a file in this repository."""
+    base = REPO / 'stylepack/v1-requirements.txt'; platforms = {}                    # the freeze of the reference machine
+    for key, p in PLATFORMS.items():
+        name = base.name if key == 'linux-cuda' else f'v1-requirements-{key}.txt'
+        if key != 'linux-cuda':
+            lines = [l.replace('+cu130', p['tag']) for l in base.read_text().splitlines() if not NVIDIA_ONLY.match(l)]
+            (REPO / 'stylepack' / name).write_text('\n'.join(lines) + '\n')
+        platforms[key] = dict(requirements=f'stylepack/{name}', sha256=sha(REPO / 'stylepack' / name), extra_index=p['extra_index'], status=p['status'])
+    files = lambda folder, names: {n: sha(REPO / folder / n) for n in names}
+    return dict(model_manifest_sha256=sha(REPO / 'stylepack/v1-model-manifest.json'),
+                renderer=files('renderer', ['scripts/render_area.mjs', 'render/bundle.js', 'render/index.html']),
+                sampler=files('vendor/v2', ['common.py', 'jobs.py', 'masks.py', 'processor_check.py', 'qwen_canvas.py']),
+                selftest_files=files('stylepack/selftest', [n for n in ('input.webp', 'reference.png') if (REPO / 'stylepack/selftest' / n).exists()]),
+                python=dict(version='3.12', platforms=platforms))
+
+
+def repin():
+    path = REPO / 'stylepack/v1.json'; pack = json.loads(path.read_text()); pack.update(code_pins())
+    path.write_text(json.dumps(pack, indent=1) + '\n'); print(json.dumps({k: pack[k] for k in ('model_manifest_sha256', 'selftest_files')}))
 
 
 def main(root, manifest_path, settings_path, out):
@@ -54,11 +83,11 @@ def main(root, manifest_path, settings_path, out):
     with open(tree, 'wb') as f:
         with gzip.GzipFile(fileobj=f, mode='wb', mtime=0, compresslevel=6) as gz: gz.write(raw.getvalue())
     shutil.copyfile(root / lora, out / lora)
-    files = lambda folder, names: {n: sha(REPO / folder / n) for n in names}
+    (REPO / 'stylepack/v1-model-manifest.json').write_bytes(Path(manifest_path).read_bytes())
+    old = REPO / 'stylepack/v1.json'
     pack = dict(
         version=1,
         note='Style pack v1: everything that decides the look. Changing any value here makes a different pack.',
-        model_manifest_sha256=sha(manifest_path),
         settings={k: settings[k] for k in ('context', 'margin', 'seed', 'steps', 'stride')},
         camera=dict(pitch_deg=30, heading_deg=0, mpp=0.16666667, tile=1024, projection='orthographic'),
         capture=dict(back=32000, far=48000, minframes=30, stable=30, shot=[2048, 1536],
@@ -67,18 +96,15 @@ def main(root, manifest_path, settings_path, out):
         gates=dict(note='Provisional (Dec 1, 2026): wide bounds around accepted Vancouver tiles and the Tokyo and Barcelona test; to be calibrated on Vancouver.',
                    skip_water_share=0.6, max_failed_tiles_per_block=1,
                    tile=dict(structure=[0.4, None], flat=[0.005, 0.6], saturation_ratio=[1.2, 4.5], dark=[None, 0.3])),
-        renderer=files('renderer', ['scripts/render_area.mjs', 'render/bundle.js', 'render/index.html']),
-        sampler=files('vendor/v2', ['common.py', 'jobs.py', 'masks.py', 'processor_check.py', 'qwen_canvas.py']),
-        python=dict(version='3.12', requirements='stylepack/v1-requirements.txt', requirements_sha256=sha(REPO / 'stylepack/v1-requirements.txt'),
-                    extra_index='https://download.pytorch.org/whl/cu130'),
+        selftest=json.loads(old.read_text()).get('selftest') if old.exists() else None,       # measured by tools/build_selftest.py
+        **code_pins(),
         assets=[dict(path=p, sha256=manifest['files'][p], size=(root / p).stat().st_size, url=COMFY + src) for p, src in WEIGHTS.items()]
                + [dict(path=lora, sha256=manifest['files'][lora], size=(root / lora).stat().st_size, hosted=lora),
                   dict(tree=True, sha256=sha(tree), size=tree.stat().st_size, hosted=tree.name)],
     )
-    (REPO / 'stylepack/v1-model-manifest.json').write_bytes(Path(manifest_path).read_bytes())
     (REPO / 'stylepack/v1.json').write_text(json.dumps(pack, indent=1) + '\n')
     print(json.dumps(dict(tree=str(tree), tree_mb=round(tree.stat().st_size / 2**20, 1), tree_sha256=pack['assets'][-1]['sha256'], lora=str(out / lora))))
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:])
+    repin() if sys.argv[1:] == ['repin'] else main(*sys.argv[1:])

@@ -47,7 +47,7 @@ def run(job):
         return rec
     if (job / 'record.json').exists() and (job / 'drawn.npy').exists(): return record()
     if host.free_gib(job) < 5: raise DrawError('not enough free disk to draw')
-    settings = json.dumps(dict(p['settings'], resident=False)); ram = host.ram_turn(); lock = host.gpu_lock()
+    settings = json.dumps(dict(p['settings'], resident=False)); ram, lock = host.draw_turn()
     try:
         steps = ([] if (job / 'work/latents.pt').is_file() else ['sample']) + ['decode']
         for step in steps:

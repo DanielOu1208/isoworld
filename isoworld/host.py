@@ -1,24 +1,43 @@
 """The machine: GPU, RAM, disk, and the lock that keeps two GPU jobs from running at once."""
-import fcntl, os, re, shutil, subprocess, time
+import fcntl, glob, os, platform, re, shutil, subprocess, time
 from pathlib import Path
 from . import pack
 
 MIN_VRAM_MIB, MIN_RAM_GIB = 15500, 30          # a 16 GB card and 32 GB of RAM
+MIN_UNIFIED_GIB = 30                           # Apple Silicon: one 32 GB pool for the model and everything else (a first guess, not measured)
+MAC = platform.system() == 'Darwin'
 START_RAM_GIB = float(os.environ.get('ISOWORLD_START_RAM_GIB', 18))   # free RAM before a draw may start (the sampler peaks near 13 GiB)
 STOP_RAM_GIB, STOP_TEMP_C = 5, 87
 
 
+def _out(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True).stdout.strip()
+
+
 def ram_gib(key='MemAvailable'):
+    """Total ('MemTotal') or currently available memory, in GiB."""
+    if MAC:
+        if key == 'MemTotal': return int(_out('sysctl', '-n', 'hw.memsize')) / 2**30
+        vm = _out('vm_stat'); page = int(re.search(r'page size of (\d+)', vm)[1])
+        return sum(int(re.search(rf'Pages {k}:\s+(\d+)', vm)[1]) for k in ('free', 'inactive', 'speculative')) * page / 2**30
     return int(re.search(rf'{key}:\s+(\d+)', Path('/proc/meminfo').read_text())[1]) / 1048576
 
 
 def gpu():
-    """{name, vram_mib, used_mib, temp_c} of the first NVIDIA GPU, or None."""
-    if not shutil.which('nvidia-smi'): return None
-    p = subprocess.run(['nvidia-smi', '--query-gpu=name,memory.total,memory.used,temperature.gpu', '--format=csv,noheader,nounits'], capture_output=True, text=True)
-    if p.returncode or not p.stdout.strip(): return None
-    name, total, used, temp = [v.strip() for v in p.stdout.strip().splitlines()[0].split(',')]
-    return dict(name=name, vram_mib=int(total), used_mib=int(used), temp_c=int(temp))
+    """{kind, name, vram_mib, used_mib, temp_c} of the device the model runs on, or None. kind is nvidia (what the
+    Vancouver map was drawn on), amd or apple. used_mib and temp_c are None where the system does not report them."""
+    if shutil.which('nvidia-smi'):
+        p = subprocess.run(['nvidia-smi', '--query-gpu=name,memory.total,memory.used,temperature.gpu', '--format=csv,noheader,nounits'], capture_output=True, text=True)
+        if not p.returncode and p.stdout.strip():
+            name, total, used, temp = [v.strip() for v in p.stdout.strip().splitlines()[0].split(',')]
+            return dict(kind='nvidia', name=name, vram_mib=int(total), used_mib=int(used), temp_c=int(temp))
+    if MAC and platform.machine() == 'arm64':                # the model shares the machine's one memory pool
+        return dict(kind='apple', name=_out('sysctl', '-n', 'machdep.cpu.brand_string') or 'Apple Silicon', vram_mib=int(ram_gib('MemTotal') * 1024), used_mib=None, temp_c=None)
+    for dev in sorted(glob.glob('/sys/class/drm/card[0-9]*/device')):                                      # AMD, through the kernel's amdgpu driver
+        read = lambda n: Path(dev, n).read_text().strip() if Path(dev, n).is_file() else None
+        if read('vendor') == '0x1002' and read('mem_info_vram_total'):
+            return dict(kind='amd', name='AMD GPU', vram_mib=int(read('mem_info_vram_total')) >> 20, used_mib=int(read('mem_info_vram_used') or 0) >> 20, temp_c=None)
+    return None
 
 
 def free_gib(path): return shutil.disk_usage(path).free / 2**30
@@ -61,22 +80,36 @@ def ram_turn():
     return ram
 
 
-def gpu_lock(need_ram=START_RAM_GIB, max_used_mib=4000, wait_s=6 * 3600):
-    """Hold the GPU lock (ISOWORLD_GPU_LOCK, default in the work folder) and wait until the card and RAM are really free."""
+def gpu_lock(need_ram=START_RAM_GIB, max_used_mib=4000, wait_s=6 * 3600, block=True):
+    """Hold the GPU lock (ISOWORLD_GPU_LOCK, default in the work folder) and wait until the card and RAM are really free.
+    With block=False a lock held by another job raises BlockingIOError at once."""
     path = Path(os.environ.get('ISOWORLD_GPU_LOCK', pack.home() / 'gpu.lock')); path.touch(exist_ok=True)
-    lock = open(path); fcntl.flock(lock, fcntl.LOCK_EX); t0 = time.monotonic()
+    lock = open(path)
+    try: fcntl.flock(lock, fcntl.LOCK_EX | (0 if block else fcntl.LOCK_NB))
+    except BlockingIOError: lock.close(); raise
+    t0 = time.monotonic()
     while True:
         g = gpu()
-        if g and g['used_mib'] < max_used_mib and ram_gib() >= need_ram: return lock
+        if g and (g['used_mib'] is None or g['used_mib'] < max_used_mib) and ram_gib() >= need_ram: return lock
         if time.monotonic() - t0 > wait_s: lock.close(); raise Busy(f'GPU or RAM stayed busy: {g}, RAM {ram_gib():.1f} GiB free')
         time.sleep(15)
+
+
+def draw_turn():
+    """The RAM turn and the GPU lock for one draw: both, or neither. Holding one while waiting for the other could
+    deadlock with a job on the same machine that takes them in the other order. Returns (ram or None, gpu lock)."""
+    while True:
+        ram = ram_turn()
+        if not ram: return None, gpu_lock()
+        try: return ram, gpu_lock(block=False)
+        except BlockingIOError: ram.close(); time.sleep(20)
 
 
 def guard(proc, what):
     """Watch a running child; stop it before the machine runs out of memory or the card overheats."""
     while proc.poll() is None:
         g = gpu()
-        if (g and g['temp_c'] >= STOP_TEMP_C) or ram_gib() < STOP_RAM_GIB:
+        if (g and g['temp_c'] is not None and g['temp_c'] >= STOP_TEMP_C) or ram_gib() < STOP_RAM_GIB:
             proc.kill(); raise Busy(f'stopped {what}: GPU {g and g["temp_c"]} C, RAM {ram_gib():.2f} GiB free')
         try: proc.wait(timeout=5)
         except subprocess.TimeoutExpired: pass

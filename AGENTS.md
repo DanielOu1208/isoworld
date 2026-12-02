@@ -21,9 +21,12 @@ The maintainers check every submission and host the tiles.
 
 ## What the machine needs
 
-A 16 GB NVIDIA GPU, 32 GB of RAM, 60 GB of free disk, Linux, `git`, `node` 20 or newer, `uv`, and `gh`
-logged in as the contributor. A rented GPU machine works; agree the cost with the human first. Drawing
-takes about 38 seconds a tile on an RTX 5070 Ti (an estimate from the Vancouver runs).
+One of: an NVIDIA GPU with 16 GB (tested; Linux), an AMD GPU with 16 GB (Linux with ROCm 7.2; not tested
+yet), or an Apple Silicon Mac with 32 GB of memory (not tested yet). With a GPU, 32 GB of RAM as well.
+Also 60 GB of free disk, `git`, `node` 20 or newer, `uv`, and `gh` logged in as the contributor. A rented
+NVIDIA machine works; agree the cost with the human first. Drawing takes about 38 seconds a tile on an
+RTX 5070 Ti (an estimate from the Vancouver runs). The tool picks the right packages for the machine;
+never install a different PyTorch by hand.
 
 ## Steps
 
@@ -41,7 +44,12 @@ takes about 38 seconds a tile on an RTX 5070 Ti (an estimate from the Vancouver 
 2. **Set up the style pack** (about 23 GB of downloads, once):
 
        uv run isoworld setup --json
+       uv run isoworld selftest --json      # draws one fixed picture; must say "passed": true
        uv run isoworld doctor --json        # must say "ready": true
+
+   If the self-test fails, stop: this machine does not draw the style. Post the JSON in the claim issue
+   (on AMD and Apple hardware this is new ground, and the numbers help). Do not change packages or
+   settings to make it pass.
 
 3. **The area file.** After the maintainers approve the claim, `cities/<city>/<area>.toml` appears in
    the repository with the pilot blocks in it. `git pull` to get it. Do not write or edit it yourself.
@@ -50,7 +58,9 @@ takes about 38 seconds a tile on an RTX 5070 Ti (an estimate from the Vancouver 
 
        uv run isoworld pilot cities/<city>/<area>.toml --json
 
-   Exit 0: look at `work/<city>/<area>/pilot/*.jpg` yourself and show them to the human, then submit:
+   Exit 0: look at `work/<city>/<area>/pilot/*.jpg` yourself and show them to the human. To let them pan
+   and zoom the tiles in a browser, run `uv run isoworld preview cities/<city>/<area>.toml` (it serves
+   only to this computer and uploads nothing; `--no-serve` just writes the page). Then submit:
 
        uv run isoworld submit cities/<city>/<area>.toml --json
 
@@ -66,6 +76,8 @@ takes about 38 seconds a tile on an RTX 5070 Ti (an estimate from the Vancouver 
 ## When something goes wrong
 
 - `doctor` not ready: fix what it lists; nothing else will run until it passes.
+- An error naming an unsupported operation or data type on AMD or Apple hardware: report it in the claim
+  issue with the last lines of `draw.log`. Do not patch the sampler.
 - "differs from style pack": a pipeline file changed. Restore it with `git checkout -- <file>`.
 - "GPU or RAM stayed busy" or a stop for low memory: close other programs and run the same command
   again; it resumes where it stopped.

@@ -6,7 +6,7 @@
 Two processes because the sampler keeps the transformer and text encoder in host RAM after its last step; decoding in
 the same process ran a 32 GB machine out of memory (Vancouver run P28). This file adds nothing to the look: every
 tensor operation is in vendor/v2, which the style pack pins by hash."""
-import hashlib, json, os, sys, time
+import hashlib, json, os, platform, sys, time
 from pathlib import Path
 import numpy as np
 
@@ -46,6 +46,8 @@ if mode == 'decode':
     drawn = qwen_canvas.QwenBackend(root, model).decode(lat, work, settings); assert drawn.shape == base.shape, (drawn.shape, base.shape)
     report = {}; out, alpha = quilt(base, drawn, p, report=report, skipped=np.zeros(p.labels.shape, bool))
     np.save(job / 'drawn.npy', drawn); np.save(job / 'out.npy', out); np.save(job / 'alpha.npy', alpha)
-    rec = dict(decode_s=round(time.monotonic() - t0, 1), quilt=report, torch_peak_gib=round(torch.cuda.max_memory_allocated() / 2**30, 2),
+    dev = qwen_canvas.pick_device(); cuda = dev.startswith('cuda')
+    rec = dict(decode_s=round(time.monotonic() - t0, 1), quilt=report, device=dev, device_name=torch.cuda.get_device_name(0) if cuda else platform.processor() or platform.machine(),
+               torch=torch.__version__, torch_peak_gib=round(torch.cuda.max_memory_allocated() / 2**30, 2) if cuda else None,
                drawn_sha256=hashlib.sha256(drawn.tobytes()).hexdigest())
     (job / 'record.json').write_text(json.dumps(rec, indent=1)); print(json.dumps(rec)[:800], flush=True)

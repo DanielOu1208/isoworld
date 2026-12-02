@@ -19,9 +19,46 @@ from jobs import model_extras
 from masks import Permissions, validate_sampling, window_starts
 
 
+def pick_device():
+    """The pack fixes the weights, the dtype and every setting. The device is whatever
+    this machine has: NVIDIA (and AMD through ROCm) as cuda, Apple Silicon as mps."""
+    import torch
+
+    want = os.environ.get("ISOWORLD_DEVICE")
+    if want:
+        return want
+    if torch.cuda.is_available():
+        return "cuda:0"
+    mps = getattr(torch.backends, "mps", None)
+    if mps is not None and mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def release(dev):
+    """Hand cached device memory back after a model moved off the device."""
+    import torch
+
+    if dev.startswith("cuda"):
+        torch.cuda.empty_cache()
+    elif dev == "mps":
+        torch.mps.empty_cache()
+
+
+def settle(dev):
+    """Wait for queued device work, so step timings are real."""
+    import torch
+
+    if dev.startswith("cuda"):
+        torch.cuda.synchronize()
+    elif dev == "mps":
+        torch.mps.synchronize()
+
+
 class QwenBackend:
     def __init__(self, root, spec):
         self.root, self.spec = Path(root), spec
+        self.device = None
         self.model = None
         self.full_loaded = False
         self.loads = 0
@@ -52,8 +89,10 @@ class QwenBackend:
                 "Qwen manifest must pin installed runtime package versions"
             )
         for package, expected in self.spec["runtime"].items():
-            if version(package) != expected:
+            # The build tag after "+" names the hardware (cu130, rocm, none on a Mac).
+            if version(package).split("+")[0] != expected:
                 raise ValueError(f"runtime version differs: {package}")
+        self.device = pick_device()
         proc = yaml.safe_load(
             safe_relative(self.root, self.spec["config"]).read_text()
         )["config"]["process"][0]
@@ -79,7 +118,7 @@ class QwenBackend:
             low_vram=True,
         )
         self.model = QwenImage2Model(
-            device="cuda:0", model_config=ModelConfig(**mc), dtype="bf16"
+            device=self.device, model_config=ModelConfig(**mc), dtype="bf16"
         )
 
     def sample(self, inputs, settings, workspace):
@@ -108,7 +147,7 @@ class QwenBackend:
             settings["margin"],
             settings["context"],
         ).validate()
-        f, win, dev = VAE_SCALE_FACTOR, 1024, "cuda:0"
+        f, win, dev = VAE_SCALE_FACTOR, 1024, self.device
         core = p.latent_core
         pin = torch.from_numpy(
             core.reshape(h // f, f, w // f, f).all(axis=(1, 3)).astype(np.float32)
@@ -143,7 +182,7 @@ class QwenBackend:
                 dit.to("cpu")
                 vae.to("cpu")
                 te.to(dev)
-                torch.cuda.empty_cache()
+                release(dev)
             prompt = settings.get("prompt", self.caption)
             embs = [
                 model.get_prompt_embeds(
@@ -154,7 +193,7 @@ class QwenBackend:
             if not resident:
                 te.to("cpu")
                 vae.to(dev)
-                torch.cuda.empty_cache()
+                release(dev)
             conditions = []
             for y, x in wins:
                 c = model._prepare_control_images(
@@ -186,7 +225,7 @@ class QwenBackend:
                 te.to("cpu")
                 vae.to("cpu")
                 dit.to(dev)
-                torch.cuda.empty_cache()
+                release(dev)
             channels, lh, lw, n = dit.config.in_channels, h // f, w // f, win // f
             noise = torch.randn(
                 (1, channels, lh, lw),
@@ -239,7 +278,7 @@ class QwenBackend:
                     s = float(sig[i + 1])
                     xn = pin_d * ((1 - s) * known_d + s * noise_d) + (1 - pin_d) * xn
                 x = xn.to(torch.bfloat16)
-                torch.cuda.synchronize()
+                settle(dev)
                 timings["steps"].append(time.monotonic() - start)
             b = io.BytesIO()
             torch.save(x.cpu(), b)
@@ -247,7 +286,7 @@ class QwenBackend:
             # Full model remains loaded once, on CPU during decode, ready for the next job.
             te.to("cpu")
             dit.to("cpu")
-            torch.cuda.empty_cache()
+            release(dev)
         return "latents.pt", timings
 
     def decode(self, checkpoint, workspace, settings):
@@ -270,12 +309,13 @@ class QwenBackend:
             if self.full_loaded:
                 model.text_encoder[0].to("cpu")
                 model.model.to("cpu")
-            torch.cuda.empty_cache()
-            model.vae.to("cuda:0")
+            dev = self.device
+            release(dev)
+            model.vae.to(dev)
             latent = torch.load(checkpoint, map_location="cpu", weights_only=True).to(
-                "cuda:0", torch.bfloat16
+                dev, torch.bfloat16
             )
             image = model.decode_to_images(latent)[0]
             model.vae.to("cpu")
-            torch.cuda.empty_cache()
+            release(dev)
         return np.asarray(image.convert("RGB"))

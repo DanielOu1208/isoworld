@@ -1,5 +1,5 @@
 """Style pack v1: locate it, install it, and refuse to run when anything that decides the look has changed."""
-import hashlib, json, os, shutil, subprocess, sys, tarfile, urllib.request
+import glob, hashlib, json, os, platform, shutil, subprocess, sys, tarfile, urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -32,6 +32,21 @@ def origin():
     return '/'.join(url.replace(':', '/').split('/')[-2:]) if p.returncode == 0 and 'github.com' in url else None
 
 
+def platform_key():
+    """Which of the pack's package sets this machine installs. The weights, the LoRA, the sampler and every setting
+    are the same on all of them; only the build of PyTorch differs. ISOWORLD_PLATFORM overrides the guess."""
+    if os.environ.get('ISOWORLD_PLATFORM'): return os.environ['ISOWORLD_PLATFORM']
+    if platform.system() == 'Darwin': return 'macos-arm64'
+    amd = any(Path(v).read_text().strip() == '0x1002' for v in glob.glob('/sys/class/drm/card[0-9]*/device/vendor'))
+    return 'linux-rocm' if amd and not shutil.which('nvidia-smi') else 'linux-cuda'
+
+
+def python_spec(pack=None):
+    pack = pack or load(); key = platform_key()
+    if key not in pack['python']['platforms']: raise PackError(f'no package set for {key}; the pack has {", ".join(pack["python"]["platforms"])}')
+    return dict(pack['python']['platforms'][key], key=key, version=pack['python']['version'])
+
+
 class PackError(Exception):
     """The style pack is missing or differs. Exit code 2: the machine is not ready; never work around it."""
 
@@ -40,8 +55,9 @@ def check_code():
     """The renderer and sampler files in this checkout must be the pack's. An edited copy is a different pipeline."""
     pack = load()
     if sha(manifest_path()) != pack['model_manifest_sha256']: raise PackError('stylepack model manifest differs from the pack')
-    if sha(REPO / pack['python']['requirements']) != pack['python']['requirements_sha256']: raise PackError('Python requirements differ from the pack')
-    for folder, key in (('renderer', 'renderer'), ('vendor/v2', 'sampler')):
+    for key, spec in pack['python']['platforms'].items():
+        if sha(REPO / spec['requirements']) != spec['sha256']: raise PackError(f'Python requirements for {key} differ from the pack')
+    for folder, key in (('renderer', 'renderer'), ('vendor/v2', 'sampler'), ('stylepack/selftest', 'selftest_files')):
         for name, want in pack[key].items():
             if sha(REPO / folder / name) != want: raise PackError(f'{folder}/{name} differs from style pack v{VERSION}')
     return pack
@@ -98,13 +114,13 @@ def setup():
     for a in pack['assets']:
         if not a.get('tree'): done[Path(a['path']).name] = _fetch(a, root / a['path'])
     py = env_python()
-    req = REPO / pack['python']['requirements']; stamp = py.parent.parent / '.requirements-sha256'
-    if not py.exists() or not stamp.exists() or stamp.read_text() != pack['python']['requirements_sha256']:
+    spec = python_spec(pack); req = REPO / spec['requirements']; stamp = py.parent.parent / '.requirements-sha256'
+    if not py.exists() or not stamp.exists() or stamp.read_text() != spec['sha256']:
         if not shutil.which('uv'): raise PackError('uv is not installed (https://docs.astral.sh/uv/)')
-        subprocess.run(['uv', 'venv', '--python', pack['python']['version'], '--allow-existing', str(py.parent.parent)], check=True)
-        subprocess.run(['uv', 'pip', 'install', '--python', str(py), '-r', str(req), '--extra-index-url', pack['python']['extra_index'],
-                        '--index-strategy', 'unsafe-best-match', '--no-deps'], check=True)   # the list is a complete freeze
-        stamp.write_text(pack['python']['requirements_sha256']); done['python'] = 'installed'
+        subprocess.run(['uv', 'venv', '--python', spec['version'], '--allow-existing', str(py.parent.parent)], check=True)
+        index = ['--extra-index-url', spec['extra_index'], '--index-strategy', 'unsafe-best-match'] if spec.get('extra_index') else []
+        subprocess.run(['uv', 'pip', 'install', '--python', str(py), '-r', str(req), *index, '--no-deps'], check=True)   # the list is a complete freeze
+        stamp.write_text(spec['sha256']); done['python'] = f'installed ({spec["key"]})'
     else: done['python'] = 'present'
     if not (REPO / 'renderer/node_modules/playwright').exists():
         subprocess.run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=REPO / 'renderer', check=True); done['renderer'] = 'installed'

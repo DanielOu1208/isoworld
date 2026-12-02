@@ -83,9 +83,11 @@ sorted by slug.
 
 ## Commands
 
-    isoworld doctor                 GPU (16 GB), RAM (32 GB), disk, node, browser, Google key, style pack
+    isoworld doctor                 GPU or Apple Silicon memory, RAM, disk, node, browser, Google key, style pack, self-test
     isoworld setup                  build the Python env, download and verify style pack v1 into the work folder
-    isoworld selftest               draw the fixed Vancouver check block, compare with the published tiles
+    isoworld selftest               draw the pack's fixed picture and compare the middle tile with the pack's
+                                    reference, inside bounds measured on the reference machine; `pilot` needs a pass
+    isoworld preview AREA.toml      cut the finished blocks into tiles and serve a pan-and-zoom page on 127.0.0.1
     isoworld pilot AREA.toml        capture and draw only the pilot blocks, fill water, run the gates,
                                     write contact sheets and pilot.json
     isoworld run AREA.toml          the whole area (after the pilot is approved)
