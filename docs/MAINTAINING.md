@@ -68,6 +68,6 @@ Its drawn tiles are reserved in `cities/vancouver/drawn.json`. Regenerate it fro
 
 ## The contribute page
 
-`web/contribute/` is deployed to the Pages project `isoworld-contribute`. While the repository is private the deploy
-folder carries its own copy of the registry (`cities/index.json`, with `REGISTRY_URL = "cities/index.json"` in
-`config.js`), so every registry change needs a new deploy.
+`web/contribute/` is deployed to the Pages project `isoworld-contribute`. It reads the claims from `cities/index.json`
+on the main branch, so a new claim shows up by itself a few minutes after it is approved. Only changes to the page
+need a new deploy, and Daniel approves each one. The deploy folder adds a `_headers` file (noindex).
