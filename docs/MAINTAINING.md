@@ -39,12 +39,14 @@ listed under `warnings`; look at those first.
 
     uv run python tools/publish.py build <city>
 
-This builds `work/site/<city>/` from every area of the city whose check passed: the viewer and the tiles at several
-sizes. Try it locally (`python3 -m http.server --directory work/site/<city>`), then deploy it to the city's Pages
-project and give it the hostname `<city>.isoworld.xyz`:
+This builds `work/site/<city>/` (the viewer and the tiles at several sizes) from every area of the city whose check
+passed, and `work/site/<city>.wrangler.jsonc`. Add `--contribute URL` to put a "Draw your own city" link on the page.
+Try it locally (`python3 -m http.server --directory work/site/<city>`). Publishing a city needs Daniel's approval of
+that build; then deploy it as a Worker with static files, which also creates the hostname `<city>.isoworld.xyz`:
 
-    npx wrangler pages project create isoworld-<city> --production-branch main      # once per city
-    npx wrangler pages deploy work/site/<city> --project-name isoworld-<city> --branch main
+    npx -y wrangler@4.151.3 deploy --config work/site/<city>.wrangler.jsonc
+
+To take it offline: `npx -y wrangler@4.151.3 delete --config work/site/<city>.wrangler.jsonc`.
 
 Then mark the area live and push:
 
@@ -58,3 +60,14 @@ Afterwards delete the area's objects from the `isoworld-incoming` bucket.
 Say why on the claim issue and close it. To free the ground for someone else, delete the area's toml file, run
 `tools/registry.py index` and push. To take a published area down, rebuild the city without it (move its folder
 out of `work/intake/<city>/`) and deploy again.
+
+## When the Vancouver map grows
+
+Its drawn tiles are reserved in `cities/vancouver/drawn.json`. Regenerate it from the tile lists of the live build
+(`tools/vancouver_drawn.py`, then `tools/registry.py index`) and push. Until then the new ground looks free.
+
+## The contribute page
+
+`web/contribute/` is deployed to the Pages project `isoworld-contribute`. While the repository is private the deploy
+folder carries its own copy of the registry (`cities/index.json`, with `REGISTRY_URL = "cities/index.json"` in
+`config.js`), so every registry change needs a new deploy.

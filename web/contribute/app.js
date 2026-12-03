@@ -89,6 +89,10 @@ function drawClaims() {
     const [lat0, lon0] = c.camera;
     L.circleMarker(c.camera, { radius: 4, color: "#fff", weight: 1.5, fillColor: "#0e1620", fillOpacity: 1 })
       .bindTooltip(text(`${c.name}: camera target`)).on("click", () => chooseCity(c.city)).addTo(claimsLayer);
+    if (c.drawn) {                 // ground drawn before this registry: one shape, without borders between its rectangles
+      L.polygon(c.drawn.map((r) => [tileQuad(lat0, lon0, ...r)]), { renderer: canvas, stroke: false, fillColor: "#2fbf6b", fillOpacity: 0.6 })
+        .bindTooltip(text(`${c.name}: already drawn`), { sticky: true }).on("click", () => chooseCity(c.city)).addTo(claimsLayer);
+    }
     for (const a of c.areas) {
       const colour = COLOURS[a.state] || COLOURS.claimed;
       L.polygon(tileQuad(lat0, lon0, ...a.tiles), { color: colour, weight: 1.5, fillOpacity: 0.18 })
@@ -115,7 +119,7 @@ function chooseCity(slug) {
     dropFarRect(state.camera);
     fields.city.value = state.city.city;
     fields.name.value = state.city.name;
-    const pts = state.city.areas.flatMap((a) => tileQuad(...state.city.camera, ...a.tiles));
+    const pts = [...state.city.areas.map((a) => a.tiles), ...(state.city.drawn || [])].flatMap((r) => tileQuad(...state.city.camera, ...r));
     if (pts.length) fit(L.latLngBounds(pts).pad(0.4));
     else map.setView(state.camera, 13);
   } else {
@@ -321,6 +325,11 @@ function problems() {
       ? x0 < a.tiles[2] && a.tiles[0] < x1 && y0 < a.tiles[3] && a.tiles[1] < y1
       : quadsOverlap(mine, tileQuad(...c.camera, ...a.tiles));
     if (hit) hits.push(`${c.name} / ${a.area} (${a.state.replace("-", " ")})`);
+  }
+  for (const c of state.cities) {
+    const same = state.city && c.city === state.city.city;
+    const hit = (c.drawn || []).some((r) => same ? x0 < r[2] && r[0] < x1 && y0 < r[3] && r[1] < y1 : quadsOverlap(mine, tileQuad(...c.camera, ...r)));
+    if (hit) out.push(`Part of it is already drawn (${c.name}, the green area). Pick ground outside it.`);
   }
   if (hits.length) out.push(`It overlaps ${hits.join(" and ")}. Pick another place.`);
   const slug = fields.city.value.trim();
@@ -638,7 +647,7 @@ function optionRow(o, i) {
   let row;
   if (o.kind === "city") {
     const n = o.c.areas.length;
-    row = el("div", "opt", icon("tiles"), el("span", "main", el("b", "", o.c.name), el("small", "", `${n} ${n === 1 ? "area" : "areas"} claimed`)), el("span", "tag on", "on the map"));
+    row = el("div", "opt", icon("tiles"), el("span", "main", el("b", "", o.c.name), el("small", "", o.c.drawn && !n ? "already drawn" : `${n} ${n === 1 ? "area" : "areas"} claimed`)), el("span", "tag on", "on the map"));
   } else if (o.kind === "place") {
     const where = [o.p.region, country(o.p.cc)].filter(Boolean).join(", ");
     row = el("div", "opt", icon("pin"), el("span", "main", el("b", "", ...marked(o.p.name, o.k)), el("small", "", where)), el("span", "tag", people.format(o.p.pop * 1000)));

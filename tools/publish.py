@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Maintainers: build a city's page from its checked areas.
 
-    publish.py build CITY     work/intake/CITY/<area>/ (every area whose check.json passed) -> work/site/CITY/
+    publish.py build CITY [--contribute URL]
+        work/intake/CITY/<area>/ (every area whose check.json passed) -> work/site/CITY/ and work/site/CITY.wrangler.jsonc
+
+--contribute adds a "Draw your own city" link to the page. Leave it out while the contribute page is not public.
 
 The page is one folder of static files: the viewer (web/city/), and the tiles as a pyramid, each level half the size of
 the one below, so the whole city can be seen at once. Deploying it and marking the areas published are separate,
@@ -21,7 +24,7 @@ T = frame.TILE
 QUALITY = 90
 
 
-def build(city, viewer_lib):
+def build(city, viewer_lib, contribute=None):
     src = pack.home() / "intake" / city; areas = []
     for check in sorted(src.glob("*/check.json")):
         c = json.loads(check.read_text()); run = json.loads((check.parent / "run.json").read_text())
@@ -60,6 +63,7 @@ def build(city, viewer_lib):
     name = next(c["name"] for c in name["cities"] if c["city"] == city)
     data = dict(city=city, name=name, tile=T, origin=[x0, y0], size=[W, H], levels=levels, tiles=f"t/{build_id}",
                 have=[sorted(f"{x}_{y}" for x, y in s) for s in have], camera=areas[0][1]["camera"], updated=time.strftime("%Y-%m-%d"),
+                contribute=contribute,
                 areas=[dict(area=r["area"], rect=r["tiles"], contributor=c["contributor"], issue=c["issue"]) for _, r, c in areas])
     page = (ROOT / "web/city/index.html").read_text().replace("/*CITY*/null", json.dumps(data, separators=(",", ":")))
     (out / "index.html").write_text(page)
@@ -68,11 +72,19 @@ def build(city, viewer_lib):
     for f in ("bricolage-grotesque-latin.woff2", "figtree-latin.woff2", "plex-mono-400.woff2"): shutil.copyfile(ROOT / "web/contribute/fonts" / f, out / "fonts" / f)
     (out / "_headers").write_text("/t/*\n  Cache-Control: public, max-age=31536000, immutable\n/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n")
     files = [f for f in out.rglob("*") if f.is_file()]
-    return dict(city=city, site=str(out), areas=[r["area"] for _, r, _ in areas], tiles=len(have[0]), levels=levels, files=len(files), megabytes=round(sum(f.stat().st_size for f in files) / 1e6, 1), build=build_id)
+    config = out.parent / f"{city}.wrangler.jsonc"                       # beside the folder, so that it is not published
+    config.write_text(json.dumps({"name": f"isoworld-{city}", "compatibility_date": "2026-11-01", "workers_dev": False, "preview_urls": False,
+                                  "assets": {"directory": f"./{city}"}, "routes": [{"pattern": f"{city}.isoworld.xyz", "custom_domain": True}]}, indent=2) + "\n")
+    return dict(city=city, site=str(out), deploy_config=str(config), areas=[r["area"] for _, r, _ in areas], tiles=len(have[0]), levels=levels, files=len(files), megabytes=round(sum(f.stat().st_size for f in files) / 1e6, 1), build=build_id)
 
 
 if __name__ == "__main__":
     lib = ROOT / "web/city/openseadragon.min.js"
-    if len(sys.argv) != 3 or sys.argv[1] != "build": sys.exit(__doc__)
+    args = sys.argv[1:]; contribute = None
+    if "--contribute" in args:
+        i = args.index("--contribute")
+        if i + 1 >= len(args): sys.exit(__doc__)
+        contribute = args[i + 1]; del args[i:i + 2]
+    if len(args) != 2 or args[0] != "build": sys.exit(__doc__)
     if not lib.is_file(): sys.exit(f"{lib} is missing")
-    print(json.dumps(build(sys.argv[2], lib)))
+    print(json.dumps(build(args[1], lib, contribute)))

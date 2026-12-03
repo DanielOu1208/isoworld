@@ -4,7 +4,7 @@ name = "Barcelona"
 area = "port"
 contributor = "DanielOu1208"
 issue = 1
-state = "pilot-approved"
+state = "published"
 
 [camera]
 lat = 41.3870

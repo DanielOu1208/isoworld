@@ -48,7 +48,7 @@ noscript, #fail { position: fixed; inset: 0; display: grid; place-items: center;
   <h2>How it's made</h2>
   <p>Source: Google's Photorealistic 3D Tiles, shot with one isometric camera. Redrawn tile by tile by Qwen-Image 2.1 with the Isoworld style, on the contributors' own computers. Built with Qwen. Water outlines: © OpenStreetMap contributors.</p>
   <p>Drawings: CC BY-NC-SA 4.0. Free, non-commercial, no ads.</p>
-  <p><a href="https://isoworld.xyz/contribute" rel="noopener">Draw your own city</a></p>
+  <p id="more" hidden><a id="contribute" rel="noopener">Draw your own city</a></p>
 </section>
 <div class="credit">Google · © OpenStreetMap contributors · Built with Qwen</div>
 <div id="fail" hidden>The map could not be loaded. Try again in a moment.</div>
@@ -65,6 +65,7 @@ $("people").replaceChildren(...people.flatMap((p, i) => {
   a.href = `https://github.com/${encodeURIComponent(p)}`; a.rel = "noopener"; a.textContent = `@${p}`;
   return i ? [", ", a] : [a];
 }));
+if (C.contribute) { $("contribute").href = C.contribute; $("more").hidden = false; }
 $("info").addEventListener("click", () => { const open = $("about").hidden; $("about").hidden = !open; $("info").setAttribute("aria-expanded", String(open)); });
 
 const T = C.tile, [W, H] = C.size, full = Math.ceil(Math.log2(Math.max(W, H) * T));     // OpenSeadragon's level of full size

@@ -78,6 +78,11 @@ page reads. One line per city and per area:
      ]
     }
 
+A city drawn before this registry (only Vancouver) also has `url` and `drawn`, a list of rectangles taken from
+`cities/<city>/drawn.json` (written by `tools/vancouver_drawn.py`). Nothing on that ground can be claimed, in the page
+or in `registry.py`; the ground around it can, with the same camera. The Vancouver map's own tile grid is offset by half
+a row from this one, so an area claimed beside it does not line up with its tiles and cannot be joined to it yet.
+
 `tiles` is `[x0, y0, x1, y1]`; `state` is `claimed`, `pilot-approved` or `published`. Cities and areas are
 sorted by slug.
 

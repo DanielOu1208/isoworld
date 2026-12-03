@@ -259,9 +259,56 @@ def cam_of(d):
     return d["camera"]["lat"], d["camera"]["lon"]
 
 
+def load_drawn():
+    """Ground that is already drawn and was never claimed here (the Vancouver map): cities/<city>/drawn.json."""
+    out = []
+    for path in sorted(CITIES.glob("*/drawn.json")):
+        where = rel(path)
+        try:
+            d = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            raise Refused(f"{where}: {e}") from None
+        _keys(d, {"schema", "city", "name", "url", "camera", "tiles", "rects"}, set(), where)
+        _keys(d["camera"], {"lat", "lon"}, set(), f"{where} camera")
+        check_name(d["name"], where)
+        check_camera(d["camera"]["lat"], d["camera"]["lon"], where)
+        if d["schema"] != 1 or d["city"] != path.parent.name or not re.fullmatch(r"https://[a-z0-9.-]+", str(d["url"])) or not _int(d["tiles"]):
+            raise Refused(f"{where}: schema, city, url or tiles is not valid")
+        if not isinstance(d["rects"], list) or not all(
+                isinstance(r, list) and len(r) == 4 and all(_int(v) for v in r) and r[0] < r[2] and r[1] < r[3] for r in d["rects"]):
+            raise Refused(f"{where}: rects must be a list of [x0, y0, x1, y1]")
+        out.append(d)
+    return out
+
+
+def on_drawn(d, drawn):
+    """True if the area covers ground of a drawn.json."""
+    ra = rect_of(d)
+    if d["city"] == drawn["city"]:
+        return any(rects_overlap(ra, r) for r in drawn["rects"])
+    quad = ground_quad(cam_of(d), ra)
+    return any(quads_overlap(quad, ground_quad(cam_of(drawn), r)) for r in drawn["rects"])
+
+
+def check_drawn(d, drawn):
+    """An area may join a drawn city (same camera and name) but not cover what is already drawn."""
+    for o in drawn:
+        if d["city"] == o["city"]:
+            if cam_of(d) != cam_of(o):
+                raise Refused(f"{o['city']} already has its camera at {fmt_deg(cam_of(o)[0])}, {fmt_deg(cam_of(o)[1])}; "
+                              "every area of a city uses the same camera. Edit the issue's latitude and longitude.")
+            if d["name"] != o["name"]:
+                raise Refused(f"{o['city']} is already named \"{o['name']}\"; edit the issue's city name")
+        if on_drawn(d, o):
+            raise Refused(f"the rectangle of {key(d)} covers ground that is already drawn ({o['name']}, {o['url']})")
+
+
 def check_consistent(areas):
     """Same camera and name in every area of a city, one issue per area, no two areas on the same ground."""
     first, issues = {}, {}
+    drawn = load_drawn()
+    for d in areas:
+        check_drawn(d, drawn)
     for d in areas:
         c = first.setdefault(d["city"], d)
         if cam_of(c) != cam_of(d) or c["name"] != d["name"]:
@@ -368,6 +415,7 @@ def claim(issue, comments):
                           "every area of a city uses the same camera. Edit the issue's latitude and longitude.")
         if city["name"] != d["name"]:
             raise Refused(f"{d['city']} is already named \"{city['name']}\"; edit the issue's city name")
+    check_drawn(d, load_drawn())
     for o in others:
         if overlap(d, o):
             raise Refused(f"the rectangle overlaps {key(o)} (#{o['issue']}, {o.get('state', 'claimed')})")
@@ -451,8 +499,9 @@ def refused_comment(reason):
 # ---------------------------------------------------------------- index.json
 
 def build_index(areas):
-    """cities/index.json: every city with its camera and every claimed rectangle. Schema in SPEC.md."""
-    cities = {}
+    """cities/index.json: every city with its camera, every claimed rectangle and what was drawn before. Schema in SPEC.md."""
+    cities = {d["city"]: {"city": d["city"], "name": d["name"], "camera": [d["camera"]["lat"], d["camera"]["lon"]],
+                          "url": d["url"], "drawn": d["rects"], "areas": []} for d in load_drawn()}
     for d in sorted(areas, key=lambda d: (d["city"], d["area"])):
         c = cities.setdefault(d["city"], {"city": d["city"], "name": d["name"],
                                           "camera": [d["camera"]["lat"], d["camera"]["lon"]], "areas": []})
@@ -460,9 +509,9 @@ def build_index(areas):
                            "issue": d["issue"], "contributor": d["contributor"]})
     dump = lambda v: json.dumps(v, ensure_ascii=False)             # noqa: E731
     blocks = []
-    for c in cities.values():                                        # one line per city and per area
-        head = dump({k: c[k] for k in ("city", "name", "camera")})[:-1]
-        blocks.append(f'  {head}, "areas": [\n' + ",\n".join(f"   {dump(a)}" for a in c["areas"]) + "\n  ]}")
+    for _, c in sorted(cities.items()):                              # one line per city and per area
+        head = dump({k: c[k] for k in ("city", "name", "camera", "url", "drawn") if k in c})[:-1]
+        blocks.append(f'  {head}, "areas": [' + ("\n" + ",\n".join(f"   {dump(a)}" for a in c["areas"]) + "\n  " if c["areas"] else "") + "]}")
     return '{\n "schema": 1,\n "cities": [' + ("\n" + ",\n".join(blocks) + "\n " if blocks else "") + "]\n}\n"
 
 

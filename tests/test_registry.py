@@ -257,3 +257,20 @@ def test_upload_grant_is_signed_for_the_contributor_only(cities):
             registry.upload_grant(event, "s3cret")
     with pytest.raises(registry.Refused, match="not set up"):
         registry.upload_grant(upload_event(), "")
+
+
+def test_drawn_ground_cannot_be_claimed(cities):
+    (cities / "vancouver").mkdir(parents=True)
+    (cities / "vancouver" / "drawn.json").write_text(json.dumps(dict(schema=1, city="vancouver", name="Vancouver", url="https://vancouver.isoworld.xyz",
+                                                                     camera=dict(lat=49.286, lon=-123.109), tiles=4, rects=[[0, 0, 20, 20]])))
+    drawn = registry.load_drawn()
+    here = dict(city="vancouver", name="Vancouver", area="east", camera=dict(lat=49.286, lon=-123.109), tiles=dict(x0=20, y0=0, x1=26, y1=6))
+    registry.check_drawn(here, drawn)                                                        # beside it: fine
+    with pytest.raises(registry.Refused, match="already drawn"):
+        registry.check_drawn(here | {"tiles": dict(x0=19, y0=0, x1=26, y1=6)}, drawn)
+    with pytest.raises(registry.Refused, match="camera"):
+        registry.check_drawn(here | {"camera": dict(lat=49.3, lon=-123.109)}, drawn)
+    with pytest.raises(registry.Refused, match="already drawn"):                             # a new city on the same ground
+        registry.check_drawn(here | dict(city="burrard", name="Burrard", camera=dict(lat=49.28, lon=-123.11), tiles=dict(x0=1, y0=1, x1=5, y1=5)), drawn)
+    index = json.loads(registry.build_index([]))
+    assert index["cities"][0]["drawn"] == [[0, 0, 20, 20]] and index["cities"][0]["areas"] == []
