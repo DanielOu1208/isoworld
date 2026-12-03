@@ -68,14 +68,18 @@ def fetch_raw(bbox, cache_path):
         try:
             with urllib.request.urlopen(req, timeout=240) as r:
                 body = r.read()
+            raw = json.loads(body)                   # a busy instance answers 200 with an html page: same retry as below
             break
+        except json.JSONDecodeError as exc:
+            if n == len(tries) - 1:
+                raise RuntimeError(f"Overpass failed after {n + 1} tries: {exc}") from exc
         except urllib.error.HTTPError as exc:     # retry only when the server is busy
             if exc.code not in (429, 502, 503, 504) or n == len(tries) - 1:
                 raise RuntimeError(f"Overpass failed after {n + 1} tries: {exc}") from exc
         except (urllib.error.URLError, TimeoutError) as exc:
             if n == len(tries) - 1:
                 raise RuntimeError(f"Overpass failed after {n + 1} tries: {exc}") from exc
-    raw = json.loads(body)
+
     raw["isoworld_bbox"] = list(bbox)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = cache_path.with_suffix(".tmp")
