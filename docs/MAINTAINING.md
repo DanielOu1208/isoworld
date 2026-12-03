@@ -40,7 +40,8 @@ listed under `warnings`; look at those first.
     uv run python tools/publish.py build <city>
 
 This builds `work/site/<city>/` (the viewer and the tiles at several sizes) from every area of the city whose check
-passed, and `work/site/<city>.wrangler.jsonc`. Add `--contribute URL` to put a "Draw your own city" link on the page.
+passed, and `work/site/<city>.wrangler.jsonc`. Add `--contribute https://contribute.isoworld.xyz` for
+the "Draw your own city" link on the page.
 Try it locally (`python3 -m http.server --directory work/site/<city>`). Publishing a city needs Daniel's approval of
 that build; then deploy it as a Worker with static files, which also creates the hostname `<city>.isoworld.xyz`:
 
@@ -68,6 +69,8 @@ Its drawn tiles are reserved in `cities/vancouver/drawn.json`. Regenerate it fro
 
 ## The contribute page
 
-`web/contribute/` is deployed to the Pages project `isoworld-contribute`. It reads the claims from `cities/index.json`
+`web/contribute/` is live at https://contribute.isoworld.xyz (Worker `isoworld-contribute-site`, static files only; its
+wrangler config sits beside the deploy folders). The same files are on the Pages project `isoworld-contribute`, whose
+`test` branch is for previews and whose main branch is the older address: deploy a new version to both. The page reads the claims from `cities/index.json`
 on the main branch, so a new claim shows up by itself a few minutes after it is approved. Only changes to the page
 need a new deploy, and Daniel approves each one. The deploy folder adds a `_headers` file (noindex).
