@@ -1,0 +1,19 @@
+schema = 1
+city = "york"
+name = "York"
+area = "centre"
+contributor = "creslinux"
+issue = 4
+
+[camera]
+lat = 53.9614
+lon = -1.0853
+
+[tiles]
+x0 = -12
+y0 = -9
+x1 = 14
+y1 = 9
+
+[pilot]
+blocks = [[0, -2], [-1, 1], [11, -1], [11, 6]]
