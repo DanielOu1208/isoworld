@@ -177,6 +177,12 @@ details summary::-webkit-details-marker { display: none; }
 details summary::before { content: "+"; font: 400 15px/1 var(--mono); width: 10px; }
 details[open] summary::before { content: "\2212"; }
 details summary:hover { color: var(--ink); }
+.check3d { margin-top: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line2); font-size: 14px; }
+.check3d b { color: var(--ink); font-weight: 600; }
+.check3d p { margin-top: 4px; font-size: 13.5px; line-height: 1.45; }
+.check3d a { color: var(--link); }
+.check3d label { display: flex; align-items: center; gap: 9px; margin-top: 10px; font-size: 14px; color: var(--ink); cursor: pointer; }
+.check3d label input { flex: none; width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
 details.more .hint { font-size: 12.5px; }
 
 .code { position: relative; margin-top: 12px; border-radius: 14px; background: rgba(0, 0, 0, .34); border: 1px solid var(--line); }

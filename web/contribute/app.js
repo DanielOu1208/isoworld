@@ -425,6 +425,13 @@ function render() {
   else size.textContent = "Large for a first area. A city is drawn in pieces: start with 100 to 500 tiles, then claim the next piece beside it.";
   if (state.capped) { size.textContent = `One area can have at most ${MAX_TILES.toLocaleString()} tiles for now, so the rectangle stops there. A city is drawn in pieces: claim the next piece beside it later.`; size.classList.add("warn"); }
 
+  // The 3D check belongs to this ground: another rectangle has to be checked again. Google Earth's search link finds
+  // the ground height itself; a link with a fixed camera height starts underground in high cities.
+  const [midLat, midLon] = ground(...cam, (x0 + x1) / 2 * TILE, (y0 + y1) / 2 * TILE);
+  const where = [...cam, ...state.rect].join();
+  $("earthLink").href = `https://earth.google.com/web/search/${midLat.toFixed(5)},${midLon.toFixed(5)}`;
+  if ($("has3d").dataset.where !== where) { $("has3d").checked = false; $("has3d").dataset.where = where; }
+
   const p = problems();
   $("problem").hidden = !p.length;
   $("problem").textContent = p.join("\n");
@@ -452,6 +459,8 @@ for (const k of ["city", "name", "area", "gpu"]) fields[k].addEventListener("inp
   if (state.rect) render(); else updateAgentText();
 });
 
+$("has3d").addEventListener("change", () => { if (state.rect) render(); });
+
 $("claimBtn").addEventListener("click", () => {
   const missing = ["name", "area", "city"].filter((k) => !fields[k].value.trim());
   if (missing.length) {
@@ -459,6 +468,12 @@ $("claimBtn").addEventListener("click", () => {
     $("problem").textContent = `Fill in the ${missing.map((k) => ({ name: "city", area: "area name", city: "city slug" })[k]).join(" and the ")} first.`;
     if (missing[0] === "city") fields.city.closest("details").open = true;
     fields[missing[0]].focus();
+    return;
+  }
+  if (!$("has3d").checked) {
+    $("problem").hidden = false;
+    $("problem").textContent = "Check your area in Google Earth first, then tick the box: only places with 3D buildings can be drawn.";
+    $("has3d").focus();
     return;
   }
   const v = (k) => fields[k].value.trim();

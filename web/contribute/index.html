@@ -62,6 +62,7 @@
     <section class="need" id="need">
       <h3>What you need</h3>
       <ul>
+        <li class="wide">A city with <b>3D buildings in Google Earth</b> <small>many cities only have flat satellite photos, and those can't be drawn</small></li>
         <li><b>16 GB</b> NVIDIA GPU <small>or rent one, about $0.01 a tile</small></li>
         <li><b>16 GB</b> of RAM, <b>60 GB</b> of disk</li>
         <li>A Google <b>Map Tiles</b> key <small>the free tier is enough</small></li>
@@ -107,6 +108,12 @@
             <p class="hint" id="cameraLine"></p>
             <p class="hint">Footprints assume flat ground at sea level. On high ground the real tiles sit a little further south.</p>
           </details>
+
+          <div class="check3d">
+            <b>Check for 3D buildings</b>
+            <p><a id="earthLink" target="_blank" rel="noopener">Open your area in Google Earth</a>, press <b>3D</b> at the bottom right and look around the whole area. Walls and roofs should stand up. If the buildings lie flat on the ground, the area can't be drawn.</p>
+            <label><input type="checkbox" id="has3d">The buildings here are in 3D</label>
+          </div>
 
           <p class="problem" id="problem" role="alert" hidden></p>
           <button class="primary wide" id="claimBtn">Claim this area on GitHub<svg class="ico"><use href="#i-out"/></svg></button>

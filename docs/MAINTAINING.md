@@ -4,6 +4,10 @@ Every step that changes what the public sees is done by a person, on purpose. No
 
 ## 1. A claim arrives (an issue with the label `claim`)
 
+First check that the buildings in the rectangle are in 3D: open `https://earth.google.com/web/search/LAT,LON` for a few
+points of it and press "3D". The workflow does not check this, and flat satellite imagery cannot be drawn (the first
+claim for Kyiv, #3, had to be turned down for it).
+
 Look at the rectangle on the contribute page (the issue links to it). If it is fine:
 
 1. Comment the pilot blocks: `/pilot 11,2 16,5` (the top-left tile of each 3 x 3 block; 1 to 6 blocks, inside the

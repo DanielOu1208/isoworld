@@ -106,5 +106,6 @@ never install a different PyTorch by hand.
 - "differs from style pack": a pipeline file changed. Restore it with `git checkout -- <file>`.
 - "GPU or RAM stayed busy" or a stop for low memory: close other programs and run the same command
   again; it resumes where it stopped.
-- Holes or grey patches in a pilot sheet: Google has no 3D data there. Report it; do not hide it.
+- Holes or grey patches in a pilot sheet, or buildings that lie flat on the ground like a satellite photo: Google has
+  no 3D buildings there. Stop and report it; do not hide it.
 - Anything else: copy the JSON output into the claim issue.
