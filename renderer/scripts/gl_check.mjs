@@ -4,7 +4,10 @@ import { chromium } from 'playwright';
 
 let browser;
 try {
-  browser = await chromium.launch({ args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const glArgs = /^(1|true|yes)$/i.test((process.env.ISOWORLD_SWIFTSHADER || '').trim())
+    ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+    : [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=vulkan', '--enable-gpu'];
+  browser = await chromium.launch({ args: [...glArgs, '--ignore-gpu-blocklist'] });
   const page = await browser.newPage();
   const out = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');
