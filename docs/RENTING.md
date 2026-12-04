@@ -11,7 +11,11 @@ We have not tested them.
 
 | | |
 | --- | --- |
-| GPU | one NVIDIA card with 16 GB of memory or more. An RTX 4090 (24 GB) is what we tested. |
+| GPU | one NVIDIA card with 16 GB of memory or more
+On some headless NVIDIA boxes (seen on an RTX 3090), WebGL renders every capture shot black while the page reports
+success - the pixels come out empty. If your pilot sheets are all black, export
+ISOWORLD_GL_ARGS="--use-angle=swiftshader --enable-unsafe-swiftshader" before the pilot and keep it set for the
+full draw - the capture browser then renders with software GL, about 5 s a shot.. An RTX 4090 (24 GB) is what we tested. |
 | RAM | 16 GB or more |
 | Disk | 60 GB plus about 5 MB for every tile of your area. 90 GB is enough for 2,500 tiles. |
 | System | Ubuntu 22.04 or 24.04 with the NVIDIA driver already working (`nvidia-smi` prints the card). Most "PyTorch" or "CUDA" images are like this. |

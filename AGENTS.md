@@ -21,7 +21,11 @@ The maintainers check every submission and host the tiles.
 
 ## What the machine needs
 
-One of: an NVIDIA GPU with 16 GB (tested; Linux), an AMD GPU with 16 GB (Linux with ROCm 7.2; not tested
+One of: an NVIDIA GPU with 16 GB (tested; Linux)
+   On headless NVIDIA boxes, WebGL can render every capture shot black (the page reports success and the tiles load,
+   but the pixels come out empty). If your pilot sheets are all black, export
+   ISOWORLD_GL_ARGS="--use-angle=swiftshader --enable-unsafe-swiftshader" before the pilot and keep it set for the
+   full draw - the capture browser then renders with software GL. Full-content shots come out at about 5 s each., an AMD GPU with 16 GB (Linux with ROCm 7.2; not tested
 yet), or an Apple Silicon Mac with 24 GB of memory (tested on an M4 Pro: the same drawing, but about 10
 minutes a tile, so only for small areas; close other apps first). With a GPU, 16 GB of RAM as well.
 On a Mac, tell the human the drawing time for their area before you start (tiles x 9 minutes) and that this

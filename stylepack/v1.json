@@ -1,97 +1,4 @@
 {
- "version": 1,
- "note": "Style pack v1: everything that decides the look. Changing any value here makes a different pack.",
- "model_manifest_sha256": "4b99ec1a944103ea183aef2e2e3ae8bd2972e0b57f3c5e6e2235dccdf7b2abfe",
- "settings": {
-  "context": 256,
-  "margin": 192,
-  "seed": 42,
-  "steps": 8,
-  "stride": 768
- },
- "camera": {
-  "pitch_deg": 30,
-  "heading_deg": 0,
-  "mpp": 0.16666667,
-  "tile": 1024,
-  "projection": "orthographic"
- },
- "capture": {
-  "back": 32000,
-  "far": 48000,
-  "minframes": 30,
-  "stable": 30,
-  "shot": [
-   2048,
-   1536
-  ],
-  "height_format": 2,
-  "height_code_bias_m": 1024.0,
-  "height_code_span_m": 4096.0
- },
- "canvas": {
-  "block_tiles": 3,
-  "ring_px": 512,
-  "store_px": 768
- },
- "gates": {
-  "note": "Provisional (Dec 1, 2026): wide bounds around accepted Vancouver tiles and the Tokyo and Barcelona test; to be calibrated on Vancouver.",
-  "skip_water_share": 0.6,
-  "max_failed_tiles_per_block": 1,
-  "tile": {
-   "structure": [
-    0.4,
-    null
-   ],
-   "flat": [
-    0.005,
-    0.6
-   ],
-   "saturation_ratio": [
-    1.2,
-    4.5
-   ],
-   "dark": [
-    null,
-    0.3
-   ]
-  }
- },
- "renderer": {
-  "scripts/render_area.mjs": "5dbd5558d77f02382a249677e0df512addfd0c0aab877059a1d51c64fdf500c9",
-  "render/bundle.js": "e13a7c25a3e0ce7d0710ec9cf9e7a79a859b0f01be22468d406d6305e82e23fa",
-  "render/index.html": "e4ac250f662196b02643410eba01fcfb15e325a1c8ed63a0e9e310fb88f8e723"
- },
- "sampler": {
-  "common.py": "4bef3060ddb21e8cfe60a45558e4c3713a86a5eb14cc64b488444d67903ce9e2",
-  "jobs.py": "c5602cd1bc155dece558216a05a23f8733488b41d08ecf67d10b4b66704cba57",
-  "masks.py": "e6aabd0fd543dcfd8cc6fa4fee799e3afe2c25309812124f9380bdb00220d9b5",
-  "processor_check.py": "2a9d1cc9936b1824dbfed47bc21aef2ae76ffd36e895de3ecf538e2fde5bc0aa",
-  "qwen_canvas.py": "55caa73b548de516b9f6193c5c9460388484b3d1464fbee7578aad09e144ba28"
- },
- "python": {
-  "version": "3.12",
-  "platforms": {
-   "linux-cuda": {
-    "requirements": "stylepack/v1-requirements.txt",
-    "sha256": "d92f51552ed37424e03f5e92237cc4d5c0ecb7cb87570b5e2306b7cafef6add1",
-    "extra_index": "https://download.pytorch.org/whl/cu130",
-    "status": "reference: the Vancouver map was drawn on it"
-   },
-   "linux-rocm": {
-    "requirements": "stylepack/v1-requirements-linux-rocm.txt",
-    "sha256": "8ce10487a47d861ff642418fc75c48350bf703c65e18d3d78be4541f3183c9a2",
-    "extra_index": "https://download.pytorch.org/whl/rocm7.2",
-    "status": "untested"
-   },
-   "macos-arm64": {
-    "requirements": "stylepack/v1-requirements-macos-arm64.txt",
-    "sha256": "3ed2268cb6e4bdeeed379426de95987da0a0576f98d795f6b6ecff17657faf6c",
-    "extra_index": null,
-    "status": "untested"
-   }
-  }
- },
  "assets": [
   {
    "path": "ai-toolkit/models/diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
@@ -112,35 +19,128 @@
    "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/vae/qwen_image_2.1_vae_bf16.safetensors"
   },
   {
+   "hosted": "lora2000.safetensors",
    "path": "lora2000.safetensors",
    "sha256": "db730fc1c525f6e414660ae9dfae2f8af2513ae7925ce4230876041852eb10c3",
-   "size": 159436392,
-   "hosted": "lora2000.safetensors"
+   "size": 159436392
   },
   {
-   "tree": true,
+   "hosted": "pack-v1-tree.tar.gz",
    "sha256": "204dbdbc4db7eeed51fe7cd8c5ab5f28cb871ec5c6882411df8ad007a9b7dc8a",
    "size": 8195742,
-   "hosted": "pack-v1-tree.tar.gz"
+   "tree": true
   }
  ],
+ "camera": {
+  "heading_deg": 0,
+  "mpp": 0.16666667,
+  "pitch_deg": 30,
+  "projection": "orthographic",
+  "tile": 1024
+ },
+ "canvas": {
+  "block_tiles": 3,
+  "ring_px": 512,
+  "store_px": 768
+ },
+ "capture": {
+  "back": 32000,
+  "far": 48000,
+  "height_code_bias_m": 1024.0,
+  "height_code_span_m": 4096.0,
+  "height_format": 2,
+  "minframes": 30,
+  "shot": [
+   2048,
+   1536
+  ],
+  "stable": 30
+ },
+ "gates": {
+  "max_failed_tiles_per_block": 1,
+  "note": "Provisional (Dec 1, 2026): wide bounds around accepted Vancouver tiles and the Tokyo and Barcelona test; to be calibrated on Vancouver.",
+  "skip_water_share": 0.6,
+  "tile": {
+   "dark": [
+    null,
+    0.3
+   ],
+   "flat": [
+    0.005,
+    0.6
+   ],
+   "saturation_ratio": [
+    1.2,
+    4.5
+   ],
+   "structure": [
+    0.4,
+    null
+   ]
+  }
+ },
+ "model_manifest_sha256": "4b99ec1a944103ea183aef2e2e3ae8bd2972e0b57f3c5e6e2235dccdf7b2abfe",
+ "note": "Style pack v1: everything that decides the look. Changing any value here makes a different pack.",
+ "python": {
+  "platforms": {
+   "linux-cuda": {
+    "extra_index": "https://download.pytorch.org/whl/cu130",
+    "requirements": "stylepack/v1-requirements.txt",
+    "sha256": "d92f51552ed37424e03f5e92237cc4d5c0ecb7cb87570b5e2306b7cafef6add1",
+    "status": "reference: the Vancouver map was drawn on it"
+   },
+   "linux-rocm": {
+    "extra_index": "https://download.pytorch.org/whl/rocm7.2",
+    "requirements": "stylepack/v1-requirements-linux-rocm.txt",
+    "sha256": "8ce10487a47d861ff642418fc75c48350bf703c65e18d3d78be4541f3183c9a2",
+    "status": "untested"
+   },
+   "macos-arm64": {
+    "extra_index": null,
+    "requirements": "stylepack/v1-requirements-macos-arm64.txt",
+    "sha256": "3ed2268cb6e4bdeeed379426de95987da0a0576f98d795f6b6ecff17657faf6c",
+    "status": "untested"
+   }
+  },
+  "version": "3.12"
+ },
+ "renderer": {
+  "render/bundle.js": "e13a7c25a3e0ce7d0710ec9cf9e7a79a859b0f01be22468d406d6305e82e23fa",
+  "render/index.html": "e4ac250f662196b02643410eba01fcfb15e325a1c8ed63a0e9e310fb88f8e723",
+  "scripts/render_area.mjs": "8e923fd1b19d92669a35d71a719ca0a458292faec5a2a8aa20115ddae9dd0125"
+ },
+ "sampler": {
+  "common.py": "4bef3060ddb21e8cfe60a45558e4c3713a86a5eb14cc64b488444d67903ce9e2",
+  "jobs.py": "c5602cd1bc155dece558216a05a23f8733488b41d08ecf67d10b4b66704cba57",
+  "masks.py": "e6aabd0fd543dcfd8cc6fa4fee799e3afe2c25309812124f9380bdb00220d9b5",
+  "processor_check.py": "2a9d1cc9936b1824dbfed47bc21aef2ae76ffd36e895de3ecf538e2fde5bc0aa",
+  "qwen_canvas.py": "55caa73b548de516b9f6193c5c9460388484b3d1464fbee7578aad09e144ba28"
+ },
+ "selftest": {
+  "bounds": {
+   "mean_abs": 1.402,
+   "share_over_32": 0.0002,
+   "share_over_8": 0.011
+  },
+  "margin": 2.0,
+  "note": "Measured on 5 runs of the reference machine; bounds are the worst run against the average of the others, times 2.0 (share_over_32: at least 0.0002). An Apple M4 Pro measured 0.785 / 0.0075 / 0.00005.",
+  "runs": 5,
+  "worst_run": {
+   "mean_abs": 0.701,
+   "share_over_32": 3e-05,
+   "share_over_8": 0.0055
+  }
+ },
  "selftest_files": {
   "input.webp": "667f222ed2b6ee6e1dfd2276f909941728f7f6a2de7075b5ffc3da776c18ad12",
   "reference.png": "2357e3e0a989f3b58f1f5381a8f89c3bd2ef96cd592453f9c8bcdb24d10873b4"
  },
- "selftest": {
-  "note": "Measured on 5 runs of the reference machine; bounds are the worst run against the average of the others, times 2.0 (share_over_32: at least 0.0002). An Apple M4 Pro measured 0.785 / 0.0075 / 0.00005.",
-  "runs": 5,
-  "margin": 2.0,
-  "worst_run": {
-   "mean_abs": 0.701,
-   "share_over_8": 0.0055,
-   "share_over_32": 3e-05
-  },
-  "bounds": {
-   "mean_abs": 1.402,
-   "share_over_8": 0.011,
-   "share_over_32": 0.0002
-  }
- }
+ "settings": {
+  "context": 256,
+  "margin": 192,
+  "seed": 42,
+  "steps": 8,
+  "stride": 768
+ },
+ "version": 1
 }
