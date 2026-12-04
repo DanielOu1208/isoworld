@@ -9,7 +9,7 @@
    {"area": "centre", "tiles": [-6, -3, 6, 3], "state": "pilot-approved", "issue": 6, "contributor": "estridell"}
   ]},
   {"city": "york", "name": "York", "camera": [53.9614, -1.0853], "areas": [
-   {"area": "centre", "tiles": [-12, -9, 14, 9], "state": "claimed", "issue": 4, "contributor": "creslinux"}
+   {"area": "centre", "tiles": [-12, -9, 14, 9], "state": "pilot-approved", "issue": 4, "contributor": "creslinux"}
   ]}
  ]
 }

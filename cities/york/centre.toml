@@ -4,6 +4,7 @@ name = "York"
 area = "centre"
 contributor = "creslinux"
 issue = 4
+state = "pilot-approved"
 
 [camera]
 lat = 53.9614
