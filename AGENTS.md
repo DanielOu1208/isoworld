@@ -108,4 +108,7 @@ never install a different PyTorch by hand.
   again; it resumes where it stopped.
 - Holes or grey patches in a pilot sheet, or buildings that lie flat on the ground like a satellite photo: Google has
   no 3D buildings there. Stop and report it; do not hide it.
+- All-black pilot sheets on a headless Linux NVIDIA machine (headless Vulkan can output empty frames
+  even when `doctor` passes): delete `work/<city>/<area>/capture`, then set `ISOWORLD_SWIFTSHADER=1`
+  before `pilot` and `run` so the capture browser uses software GL.
 - Anything else: copy the JSON output into the claim issue.

@@ -58,7 +58,11 @@ const server = createServer(async (req, res) => {
   } catch { res.writeHead(404); res.end(); }
 }).listen(0);
 
-const browser = await chromium.launch({ args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist'] });
+// ISOWORLD_SWIFTSHADER=1: opt in to software WebGL on headless Linux NVIDIA setups where Vulkan renders black shots.
+const glArgs = /^(1|true|yes)$/i.test((process.env.ISOWORLD_SWIFTSHADER || '').trim())
+  ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+  : [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=vulkan', '--enable-gpu'];
+const browser = await chromium.launch({ args: [...glArgs, '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: +W, height: +H } });
 page.on('pageerror', e => console.error('pageerror', e.message));
 // HTTP status of every Google tile request, reported per shot: failures are otherwise silent.

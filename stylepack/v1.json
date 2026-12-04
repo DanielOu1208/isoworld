@@ -58,7 +58,7 @@
   }
  },
  "renderer": {
-  "scripts/render_area.mjs": "5dbd5558d77f02382a249677e0df512addfd0c0aab877059a1d51c64fdf500c9",
+  "scripts/render_area.mjs": "0e653441da7add17d340776e3381dba1391fd58d0b43dcf27aab81d81859ac9f",
   "render/bundle.js": "e13a7c25a3e0ce7d0710ec9cf9e7a79a859b0f01be22468d406d6305e82e23fa",
   "render/index.html": "e4ac250f662196b02643410eba01fcfb15e325a1c8ed63a0e9e310fb88f8e723"
  },

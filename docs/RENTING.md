@@ -102,3 +102,6 @@ creates the provider account and pays. Tell them when the machine is running and
   where it stopped, as long as the `work/` folder is still there.
 - The self-test fails: stop and report the JSON in your claim issue. Do not install other packages to make it pass.
 - `doctor` says the browser cannot start: run `bash tools/bootstrap-ubuntu.sh` again and read its last lines.
+- Pilot sheets come out all black even though `doctor` passed: headless Vulkan can produce empty frames on
+  some NVIDIA setups. Delete `work/<city>/<area>/capture`, then set `ISOWORLD_SWIFTSHADER=1` to capture
+  with software GL instead.
