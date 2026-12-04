@@ -33,14 +33,25 @@ def ram_gib(key='MemAvailable'):
     return int(re.search(rf'{key}:\s+(\d+)', Path('/proc/meminfo').read_text())[1]) / 1048576
 
 
+def _cuda_device():
+    """First device visible to CUDA (the one PyTorch maps to cuda:0): None when unset, empty string when hidden."""
+    raw = os.environ.get('CUDA_VISIBLE_DEVICES')
+    if raw is None: return None
+    first = raw.split(',', 1)[0].strip()
+    return '' if not first or first in ('-1', 'NoDevFiles') else first
+
+
 def gpu():
-    """{kind, name, vram_mib, used_mib, temp_c} of the device the model runs on, or None. kind is nvidia (what the
-    Vancouver map was drawn on), amd or apple. used_mib and temp_c are None where the system does not report them."""
+    """{kind, name, vram_mib, used_mib, temp_c} of the device the model runs on (respecting CUDA_VISIBLE_DEVICES), or None.
+    kind is nvidia (what the Vancouver map was drawn on), amd or apple. used_mib and temp_c are None where the system does not report them."""
     if shutil.which('nvidia-smi'):
-        p = subprocess.run(['nvidia-smi', '--query-gpu=name,memory.total,memory.used,temperature.gpu', '--format=csv,noheader,nounits'], capture_output=True, text=True)
-        if not p.returncode and p.stdout.strip():
-            name, total, used, temp = [v.strip() for v in p.stdout.strip().splitlines()[0].split(',')]
-            return dict(kind='nvidia', name=name, vram_mib=int(total), used_mib=int(used), temp_c=int(temp))
+        dev = _cuda_device()
+        if dev != '':
+            cmd = ['nvidia-smi', *(['-i', dev] if dev else []), '--query-gpu=index,name,memory.total,memory.used,temperature.gpu', '--format=csv,noheader,nounits']
+            p = subprocess.run(cmd, capture_output=True, text=True)
+            if not p.returncode and p.stdout.strip():
+                idx, name, total, used, temp = [v.strip() for v in p.stdout.strip().splitlines()[0].split(',')]
+                return dict(kind='nvidia', index=int(idx), name=name, vram_mib=int(total), used_mib=int(used), temp_c=int(temp))
     if MAC and platform.machine() == 'arm64':                # the model shares the machine's one memory pool
         return dict(kind='apple', name=_out('sysctl', '-n', 'machdep.cpu.brand_string') or 'Apple Silicon', vram_mib=int(ram_gib('MemTotal') * 1024), used_mib=None, temp_c=None)
     for dev in sorted(glob.glob('/sys/class/drm/card[0-9]*/device')):                                      # AMD, through the kernel's amdgpu driver
@@ -90,10 +101,16 @@ def ram_turn():
     return ram
 
 
+def _gpu_lock_path():
+    if os.environ.get('ISOWORLD_GPU_LOCK'): return Path(os.environ['ISOWORLD_GPU_LOCK'])
+    g = gpu()
+    return pack.home() / (f'gpu-{g["index"]}.lock' if g and g.get('index') else 'gpu.lock')
+
+
 def gpu_lock(need_ram=START_RAM_GIB, max_used_mib=4000, wait_s=6 * 3600, block=True):
     """Hold the GPU lock (ISOWORLD_GPU_LOCK, default in the work folder) and wait until the card and RAM are really free.
     With block=False a lock held by another job raises BlockingIOError at once."""
-    path = Path(os.environ.get('ISOWORLD_GPU_LOCK', pack.home() / 'gpu.lock')); path.touch(exist_ok=True)
+    path = _gpu_lock_path(); path.touch(exist_ok=True)
     lock = open(path)
     try: fcntl.flock(lock, fcntl.LOCK_EX | (0 if block else fcntl.LOCK_NB))
     except BlockingIOError: lock.close(); raise
