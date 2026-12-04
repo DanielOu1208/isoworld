@@ -58,7 +58,10 @@ const server = createServer(async (req, res) => {
   } catch { res.writeHead(404); res.end(); }
 }).listen(0);
 
-const browser = await chromium.launch({ args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const glArgs = process.env.ISOWORLD_GL_ARGS
+  ? process.env.ISOWORLD_GL_ARGS.split(' ')
+  : [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=vulkan', '--enable-gpu'];
+const browser = await chromium.launch({ args: [...glArgs, '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: +W, height: +H } });
 page.on('pageerror', e => console.error('pageerror', e.message));
 // HTTP status of every Google tile request, reported per shot: failures are otherwise silent.

@@ -29,6 +29,16 @@ def google_key():
 def capture_dir(area): return area.dir / 'capture'
 
 
+BLACK_MEAN_MAX = 10.0                 # mean brightness below this = nothing rendered (broken GL / no tiles)
+
+
+def shot_is_black(png_path):
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(png_path).convert("RGB").resize((64, 64))).astype(float)
+    return float(a.mean()) < BLACK_MEAN_MAX
+
+
 def frame_config(area):
     """The area's capture frame: the tile rectangle plus a margin. City pixel = frame pixel - (cx, cy)."""
     c = pack.load()['capture']
@@ -128,6 +138,26 @@ def render(area, shots, folder='shots'):
         rec = dict(root_request=n, shots=len(todo), seconds=round(time.monotonic() - t0, 1), exit=child.returncode,
                    http=[json.loads(v) for v in re.findall(r' http (\{[^\n]*\})', out)])
         if child.returncode: raise CaptureError('renderer failed: ' + out.replace(key, 'KEY')[-1500:])
+        black = [f.name for f in sd.glob('*.png') if '_height' not in f.name and shot_is_black(f)]
+        if black:
+            # headless chromium on some NVIDIA+vulkan combos renders black: retry the
+            # same shots once with software GL before giving up
+            rec['black_shots_first_pass'] = black
+            for f in black:
+                (sd / f).unlink(missing_ok=True)
+                (sd / f.replace('.png', '_height.png')).unlink(missing_ok=True)
+                (sd / f.replace('.png', '.pair.json')).unlink(missing_ok=True)
+            retry_env = dict(os.environ, ISOWORLD_GL_ARGS='--use-angle=swiftshader --enable-unsafe-swiftshader')
+            child = subprocess.Popen(cmd, cwd=pack.REPO / 'renderer', env=retry_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+            try: out2, _ = child.communicate(timeout=60 + 300 * len(todo))
+            except subprocess.TimeoutExpired: out2 = 'timeout'
+            finally:
+                try: os.killpg(child.pid, 9)
+                except ProcessLookupError: pass
+            still = [f for f in sd.glob('*.png') if '_height' not in f.name and shot_is_black(f)]
+            if still:
+                rec['black_shots'] = [f.name for f in still]
+                raise CaptureError(f'{len(still)} black shots even with software GL (broken GL stack or no 3D content): ' + ', '.join(still[:5]))
         return rec
     finally: lock.close()
 
