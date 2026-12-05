@@ -1,0 +1,19 @@
+schema = 1
+city = "edinburgh"
+name = "Edinburgh"
+area = "centre"
+contributor = "creslinux"
+issue = 14
+
+[camera]
+lat = 55.9624
+lon = -3.1876
+
+[tiles]
+x0 = -22
+y0 = -8
+x1 = 22
+y1 = 11
+
+[pilot]
+blocks = [[-6, 3], [5, -6], [8, 4]]
