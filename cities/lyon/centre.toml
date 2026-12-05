@@ -1,0 +1,19 @@
+schema = 1
+city = "lyon"
+name = "Lyon"
+area = "centre"
+contributor = "gregoiredumas"
+issue = 9
+
+[camera]
+lat = 45.7573
+lon = 4.8320
+
+[tiles]
+x0 = -3
+y0 = -2
+x1 = 3
+y1 = 1
+
+[pilot]
+blocks = [[-3, -2], [0, -2]]
