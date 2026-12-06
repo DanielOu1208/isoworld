@@ -4,6 +4,7 @@ name = "Cambridge"
 area = "centre"
 contributor = "creslinux"
 issue = 23
+state = "pilot-approved"
 
 [camera]
 lat = 52.2053
