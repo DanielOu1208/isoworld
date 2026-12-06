@@ -1,4 +1,5 @@
-// Orthographic projection, drawn on demand. Land dots are sampled from Natural Earth's 1:110m land.
+// Orthographic globe, redrawn only when its orientation or viewport changes.
+import { feature, geoOrthographic, geoPath } from "./geo.js";
 const atlas = document.querySelector(".atlas");
 const sphere = atlas.querySelector(".sphere");
 const canvas = sphere.querySelector("canvas");
@@ -13,10 +14,13 @@ function vector(lat, lon) {
 
 async function mount() {
   if (!ctx) return;
-  const response = await fetch("/atlas/land.json");
+  const response = await fetch("/atlas/earth-50m.json");
   if (!response.ok) return;
-  const rows = await response.json();
-  const land = rows.flatMap(([lat, lons]) => lons.map(lon => vector(lat, lon)));
+  const topology = await response.json();
+  const geometry = name => feature(topology, topology.objects[name]);
+  const land = geometry("land"), lakes = geometry("lakes"), borders = geometry("borders");
+  const projection = geoOrthographic().precision(0.35);
+  const path = geoPath(projection, ctx);
   const pins = cities.map(city => {
     const link = document.createElement("a");
     link.className = "pin"; link.href = city.href;
@@ -51,7 +55,29 @@ async function mount() {
     sea.addColorStop(0,"#344d5b"); sea.addColorStop(.76,"#203441"); sea.addColorStop(1,"#162734");
     ctx.fillStyle=sea; ctx.strokeStyle="#526572"; ctx.lineWidth=1;
     ctx.beginPath();ctx.arc(m,m,r,0,2*Math.PI);ctx.fill();ctx.stroke();
-    ctx.strokeStyle="#526674";ctx.lineWidth=.55;
+    projection.translate([m,m]).scale(r).rotate([-lon,-lat]);
+    const terrain = ctx.createLinearGradient(m-r*.6,m-r,m+r*.75,m+r);
+    terrain.addColorStop(0,"#cbdbc2");
+    terrain.addColorStop(.5,"#94b4a1");
+    terrain.addColorStop(1,"#557d78");
+    ctx.beginPath();
+    path(land);
+    ctx.fillStyle=terrain;
+    ctx.fill();
+    ctx.strokeStyle="rgba(214,233,211,.55)";
+    ctx.lineWidth=.65;
+    ctx.stroke();
+    ctx.beginPath();
+    path(borders);
+    ctx.strokeStyle="rgba(38,70,63,.46)";
+    ctx.lineWidth=.62;
+    ctx.stroke();
+    ctx.beginPath();
+    path(lakes);
+    ctx.fillStyle=sea;
+    ctx.fill();
+    ctx.strokeStyle="rgba(162,187,191,.25)";
+    ctx.lineWidth=.58;
     for (const line of graticules) {
       ctx.beginPath(); let visible=false;
       for (const point of line) {
@@ -61,15 +87,11 @@ async function mount() {
       }
       ctx.stroke();
     }
-    const dot=Math.max(.72,r*.0062);
-    ctx.fillStyle="#a6c3b6";ctx.beginPath();
-    for(const point of land){
-      const [x,y,z]=project(point);
-      if(z<=0) continue;
-      const radius=dot*(.45+.55*z);
-      ctx.moveTo(x+radius,y);ctx.arc(x,y,radius,0,2*Math.PI);
-    }
-    ctx.fill();
+    const limb=ctx.createRadialGradient(m,m,r*.72,m,m,r);
+    limb.addColorStop(0,"rgba(10,27,38,0)");
+    limb.addColorStop(1,"rgba(10,27,38,.31)");
+    ctx.fillStyle=limb;
+    ctx.beginPath();ctx.arc(m,m,r,0,2*Math.PI);ctx.fill();
     const placed=[];
     for(const {link,point} of pins){
       const [x,y,z]=project(point);

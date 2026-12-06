@@ -94,7 +94,7 @@ existing release checks. The overlay command expects a pre-directory Vancouver b
 The homepage Worker is `web/world/worker.mjs`. The directory stays usable as HTML while the optional globe loads.
 It uses the latest registry, with a copy packaged at deploy time for outages. City URLs follow the project subdomain
 convention. Country names use the contributor gazetteer. The first three thumbnails of published drawings are local to the directory; subsequent cities use the thumbnail that `publish.py` writes beside their viewer.
-Land dots are sampled from Natural Earth's public-domain 1:110m land polygons.
+The globe uses Natural Earth’s public-domain 1:50m land, boundaries and lake polygons. The local d3-geo and TopoJSON bundle clips those shapes at the horizon.
 
 Deploy city shells first, then the directory Worker. Save the existing apex redirect and domain configuration first.
 After exact-build approval, bind the Worker to the apex and disable the old catch-all redirect. Verify the bare domain,
