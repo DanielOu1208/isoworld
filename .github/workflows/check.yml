@@ -28,5 +28,5 @@ jobs:
         run: python tools/registry.py check
       - name: Python tests
         run: python -m pytest -q tests
-      - name: Projection in JavaScript
-        run: node --test tests/projection.test.mjs
+      - name: JavaScript tests
+        run: node --test tests/*.test.mjs

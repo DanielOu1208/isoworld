@@ -44,8 +44,8 @@ listed under `warnings`; look at those first.
     uv run python tools/publish.py build <city>
 
 This builds `work/site/<city>/` (the viewer and the tiles at several sizes) from every area of the city whose check
-passed, and `work/site/<city>.wrangler.jsonc`. Add `--contribute https://contribute.isoworld.xyz` for
-the "Draw your own city" link on the page.
+passed, a published-drawing thumbnail at `directory.webp`, and `work/site/<city>.wrangler.jsonc`.
+The shared city header links to the world map and the contribution page.
 Try it locally (`python3 -m http.server --directory work/site/<city>`). Publishing a city needs Daniel's approval of
 that build; then deploy it as a Worker with static files, which also creates the hostname `<city>.isoworld.xyz`:
 
@@ -57,6 +57,10 @@ Then mark the area live and push:
 
     uv run python tools/registry.py state --issue <N> --state published
     git add cities && git commit -m "Published: <city>/<area>" && git push
+
+The world directory reads the same public registry with a three-minute cache. Confirm the viewer and its thumbnail work
+before marking an area published. Its pin, map listing and artist credit then appear automatically. An approved pilot
+appears under In progress until its city publishes. Vancouver is the legacy entry with a drawn footprint.
 
 Afterwards delete the area's objects from the `isoworld-incoming` bucket.
 
@@ -78,3 +82,21 @@ wrangler config sits beside the deploy folders). The same files are on the Pages
 `test` branch is for previews and whose main branch is the older address: deploy a new version to both. The page reads the claims from `cities/index.json`
 on the main branch, so a new claim shows up by itself a few minutes after it is approved. Only changes to the page
 need a new deploy, and Daniel approves each one. The deploy folder adds a `_headers` file (noindex).
+
+## City interface and world directory
+
+Edit `web/shared/city-header.html` and `web/shared/city.css` for shared controls and navigation. Standard city builds
+embed them. For an existing frozen deployment, `python tools/city_shell.py city BASE NEW_OVERLAY` renders its current
+published metadata through the latest template. Use `vancouver` for its WebGL and classic viewers. Apply the resulting
+HTML to a fresh copy of the production build, replacing files atomically if assets share inodes. Keep Vancouver's
+existing release checks. The overlay command expects a pre-directory Vancouver base or one carrying the shared shell.
+
+The homepage Worker is `web/world/worker.mjs`. The directory stays usable as HTML while the optional globe loads.
+It uses the latest registry, with a copy packaged at deploy time for outages. City URLs follow the project subdomain
+convention. Country names use the contributor gazetteer. The first three thumbnails of published drawings are local to the directory; subsequent cities use the thumbnail that `publish.py` writes beside their viewer.
+Land dots are sampled from Natural Earth's public-domain 1:110m land polygons.
+
+Deploy city shells first, then the directory Worker. Save the existing apex redirect and domain configuration first.
+After exact-build approval, bind the Worker to the apex and disable the old catch-all redirect. Verify the bare domain,
+an old camera hash, a viewer query and the classic path. To roll back, restore the old apex redirect and the previous
+city deployments. Test the production bundle without publishing using `wrangler deploy --dry-run --config web/world/wrangler.jsonc`.

@@ -4,7 +4,7 @@
     publish.py build CITY [--contribute URL]
         work/intake/CITY/<area>/ (every area whose check.json passed) -> work/site/CITY/ and work/site/CITY.wrangler.jsonc
 
---contribute adds a "Draw your own city" link to the page. Leave it out while the contribute page is not public.
+--contribute overrides the standard contribution link. Every city includes navigation to the globe and contribution page.
 
 The page is one folder of static files: the viewer (web/city/), and the tiles as a pyramid, each level half the size of
 the one below, so the whole city can be seen at once. Deploying it and marking the areas published are separate,
@@ -18,6 +18,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from tools.city_shell import city_page
 from isoworld import frame, pack  # noqa: E402
 
 T = frame.TILE
@@ -65,12 +66,14 @@ def build(city, viewer_lib, contribute=None):
                 have=[sorted(f"{x}_{y}" for x, y in s) for s in have], camera=areas[0][1]["camera"], updated=time.strftime("%Y-%m-%d"),
                 contribute=contribute,
                 areas=[dict(area=r["area"], rect=r["tiles"], contributor=c["contributor"], issue=c["issue"]) for _, r, c in areas])
-    page = (ROOT / "web/city/index.html").read_text().replace("/*CITY*/null", json.dumps(data, separators=(",", ":")))
+    page = city_page(data)
+    centre_x, centre_y = (W - 1) / 2, (H - 1) / 2
+    middle = min(have[0], key=lambda xy: ((xy[0] - centre_x) ** 2 + (xy[1] - centre_y) ** 2, xy))
+    with Image.open(tiles / "0" / f"{middle[0]}_{middle[1]}.webp") as cover:
+        cover.resize((320, 320), Image.Resampling.LANCZOS).save(out / "directory.webp", quality=87)
     (out / "index.html").write_text(page)
     shutil.copyfile(viewer_lib, out / "openseadragon.min.js")
-    (out / "fonts").mkdir()
-    for f in ("bricolage-grotesque-latin.woff2", "figtree-latin.woff2", "plex-mono-400.woff2"): shutil.copyfile(ROOT / "web/contribute/fonts" / f, out / "fonts" / f)
-    (out / "_headers").write_text("/t/*\n  Cache-Control: public, max-age=31536000, immutable\n/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n")
+    (out / "_headers").write_text("/t/*\n  Cache-Control: public, max-age=31536000, immutable\n")
     files = [f for f in out.rglob("*") if f.is_file()]
     config = out.parent / f"{city}.wrangler.jsonc"                       # beside the folder, so that it is not published
     config.write_text(json.dumps({"name": f"isoworld-{city}", "compatibility_date": "2026-11-01", "workers_dev": False, "preview_urls": False,
