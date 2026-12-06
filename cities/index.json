@@ -5,7 +5,7 @@
    {"area": "port", "tiles": [1, -2, 12, 5], "state": "published", "issue": 1, "contributor": "DanielOu1208"}
   ]},
   {"city": "bath", "name": "Bath", "camera": [51.3806, -2.3603], "areas": [
-   {"area": "centre", "tiles": [-22, -8, 17, 10], "state": "claimed", "issue": 18, "contributor": "creslinux"}
+   {"area": "centre", "tiles": [-22, -8, 17, 10], "state": "pilot-approved", "issue": 18, "contributor": "creslinux"}
   ]},
   {"city": "edinburgh", "name": "Edinburgh", "camera": [55.9624, -3.1876], "areas": [
    {"area": "centre", "tiles": [-22, -8, 22, 11], "state": "pilot-approved", "issue": 14, "contributor": "creslinux"}

@@ -4,6 +4,7 @@ name = "Bath"
 area = "centre"
 contributor = "creslinux"
 issue = 18
+state = "pilot-approved"
 
 [camera]
 lat = 51.3806
