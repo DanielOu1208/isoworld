@@ -9,15 +9,16 @@ const example = { city:"sample-city", name:"Sample", camera:[49,-123], areas:[ar
 
 test("directory follows area publication and keeps distinct artist credits", () => {
   const city=structuredClone(example), registry={cities:[city]};
-  assert.deepEqual(listings(registry),{live:[],pilots:[]});
+  assert.ok(!listings(registry).live.some(c => c.id === city.city));
   city.areas[0].state="pilot-approved";
   assert.equal(listings(registry).pilots[0].areas[0].issue,99);
   city.areas[0].state="published";
   city.areas.push(area("harbour","published","two",100),area("park","claimed","three",101));
   const {live,pilots}=listings(registry);
   assert.equal(pilots.length,0);
-  assert.equal(live[0].credit,"@one, @two");assert.equal(live[0].scope,"centre · harbour");
-  assert.equal(live[0].image,"https://sample-city.isoworld.xyz/directory.webp");
+  const entry = live.find(c => c.id === city.city);
+  assert.equal(entry.credit,"@one, @two");assert.equal(entry.scope,"centre · harbour");
+  assert.equal(entry.image,"https://sample-city.isoworld.xyz/directory.webp");
   city.name='Test & "city"';
   assert.match(page(registry),/Test &amp; &quot;city&quot;/);
 });
@@ -33,4 +34,10 @@ test("registry outage serves working HTML links without client-side JavaScript",
   t.mock.method(globalThis,"fetch",async()=>{throw Error("offline");});
   const res=await worker.fetch(new Request("https://isoworld.xyz/?utm_medium=social"),{});
   assert.equal(res.status,200);assert.equal(await res.text(),page(snapshot));
+});
+
+
+test("the globe includes the independently published Narita airport", () => {
+  const html = page({cities: []});
+  assert.match(html, /href="https:\/\/nrt\.isoworld\.xyz\/" data-city="nrt" data-lat="35.769" data-lon="140.389"/);
 });

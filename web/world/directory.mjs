@@ -5,6 +5,12 @@ const descriptions = {
   barcelona: { areas: { port: "Port Vell & Barceloneta" } },
   york: { areas: { centre: "City centre & inner suburbs" } }
 };
+// Published independently of the contributor claim registry. Coordinates use the airport viewer's camera anchor.
+const standaloneMaps = [{
+  id: "nrt", title: "Narita Airport (NRT)", country: "Japan", scope: "Chiba",
+  camera: [35.7690, 140.3890], url: "https://nrt.isoworld.xyz/",
+  image: "https://nrt.isoworld.xyz/preview.jpg", credit: "@imnotchalk"
+}];
 const countries = new Intl.DisplayNames(["en"], { type: "region" });
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const escape = value => String(value).replace(/[&<>"']/g, c => ({
@@ -38,6 +44,9 @@ export function listings(registry) {
       const areas = c.areas.filter(a => a.state === "pilot-approved");
       if (areas.length) pilots.push({ ...entry, areas });
     }
+  }
+  for (const map of standaloneMaps) {
+    if (!live.some(city => city.id === map.id)) live.push(map);
   }
   live.sort((a,b) => Number(b.id === "vancouver") - Number(a.id === "vancouver") || a.title.localeCompare(b.title));
   return { live, pilots };
