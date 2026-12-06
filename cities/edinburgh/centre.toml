@@ -4,6 +4,7 @@ name = "Edinburgh"
 area = "centre"
 contributor = "creslinux"
 issue = 14
+state = "pilot-approved"
 
 [camera]
 lat = 55.9624
