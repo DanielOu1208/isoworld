@@ -1,0 +1,19 @@
+schema = 1
+city = "rome"
+name = "Rome"
+area = "centre"
+contributor = "creslinux"
+issue = 15
+
+[camera]
+lat = 41.9126
+lon = 12.4836
+
+[tiles]
+x0 = -30
+y0 = -14
+x1 = 30
+y1 = 14
+
+[pilot]
+blocks = [[3, 6], [-15, 2], [-4, 6], [1, -2]]
