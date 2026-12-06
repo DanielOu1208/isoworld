@@ -1,0 +1,19 @@
+schema = 1
+city = "cambridge"
+name = "Cambridge"
+area = "centre"
+contributor = "creslinux"
+issue = 23
+
+[camera]
+lat = 52.2053
+lon = 0.1219
+
+[tiles]
+x0 = -16
+y0 = -8
+x1 = 25
+y1 = 13
+
+[pilot]
+blocks = [[-3, -2], [6, 8], [-14, -7]]
