@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Maintainers: build a city's page from its checked areas.
 
+    publish.py migrate CITY FROZEN_BASE NEW_BUILD
     publish.py build CITY [--contribute URL]
         work/intake/CITY/<area>/ (every area whose check.json passed) -> work/site/CITY/ and work/site/CITY.wrangler.jsonc
 
@@ -10,7 +11,11 @@ The page is one folder of static files: the viewer (web/city/), and the tiles as
 the one below, so the whole city can be seen at once. Deploying it and marking the areas published are separate,
 deliberate steps (docs/MAINTAINING.md). Needs Pillow and numpy (run it with `uv run`).
 """
-import hashlib, json, shutil, sys, time
+import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile, time
+import fcntl
+from functools import partial
+from http.server import ThreadingHTTPServer
+from threading import Thread
 from pathlib import Path
 
 import numpy as np
@@ -18,14 +23,29 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from tools.city_shell import city_page
+from tools.city_shell import city_page, migrated_pages
+from tools.serve_packed import RangeHandler
 from isoworld import frame, pack  # noqa: E402
 
 T = frame.TILE
 QUALITY = 90
 
 
-def build(city, viewer_lib, contribute=None):
+def check_viewer(output):
+    """A publishable city must start the shared WebGL renderer and its classic fallback."""
+    handler = partial(RangeHandler, directory=output)
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            subprocess.run(["node", str(ROOT / "tools/check_viewer.mjs"),
+                            f"http://127.0.0.1:{server.server_port}/"], stdout=sys.stderr, check=True)
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def _build(city, out, viewer_lib, contribute):
     src = pack.home() / "intake" / city; areas = []
     for check in sorted(src.glob("*/check.json")):
         c = json.loads(check.read_text()); run = json.loads((check.parent / "run.json").read_text())
@@ -38,8 +58,7 @@ def build(city, viewer_lib, contribute=None):
     levels = 1
     while max(W, H) > 2 ** (levels - 1): levels += 1                     # the last level holds the whole city in one tile
     build_id = hashlib.sha256("".join(sorted(json.dumps(r["tile_sha256"], sort_keys=True) for _, r, _ in areas)).encode()).hexdigest()[:10]
-    out = pack.home() / "site" / city; tiles = out / "t" / build_id
-    if out.exists(): shutil.rmtree(out)
+    tiles = out / "t" / build_id
     have = [set() for _ in range(levels)]
     (tiles / "0").mkdir(parents=True)
     for folder, run, _ in areas:
@@ -72,22 +91,83 @@ def build(city, viewer_lib, contribute=None):
     with Image.open(tiles / "0" / f"{middle[0]}_{middle[1]}.webp") as cover:
         cover.resize((320, 320), Image.Resampling.LANCZOS).save(out / "directory.webp", quality=87)
     (out / "index.html").write_text(page)
+    (out / "classic.html").write_text(city_page(data, classic=True))
     shutil.copyfile(viewer_lib, out / "openseadragon.min.js")
     (out / "_headers").write_text("/t/*\n  Cache-Control: public, max-age=31536000, immutable\n")
+    check_viewer(out)
     files = [f for f in out.rglob("*") if f.is_file()]
-    config = out.parent / f"{city}.wrangler.jsonc"                       # beside the folder, so that it is not published
-    config.write_text(json.dumps({"name": f"isoworld-{city}", "compatibility_date": "2026-11-01", "workers_dev": False, "preview_urls": False,
-                                  "assets": {"directory": f"./{city}"}, "routes": [{"pattern": f"{city}.isoworld.xyz", "custom_domain": True}]}, indent=2) + "\n")
-    return dict(city=city, site=str(out), deploy_config=str(config), areas=[r["area"] for _, r, _ in areas], tiles=len(have[0]), levels=levels, files=len(files), megabytes=round(sum(f.stat().st_size for f in files) / 1e6, 1), build=build_id)
+    return dict(city=city, areas=[r["area"] for _, r, _ in areas], tiles=len(have[0]), levels=levels, files=len(files), megabytes=round(sum(f.stat().st_size for f in files) / 1e6, 1), build=build_id)
+
+
+def build(city, viewer_lib, contribute=None):
+    site = pack.home() / "site"
+    site.mkdir(exist_ok=True)
+    final = site / city
+    config = site / f"{city}.wrangler.jsonc"
+    with tempfile.TemporaryDirectory(dir=site, prefix=f".{city}-") as tmp:
+        staged = Path(tmp) / city
+        result = _build(city, staged, viewer_lib, contribute)
+        staged_config = Path(tmp) / config.name
+        staged_config.write_text(json.dumps({"name": f"isoworld-{city}", "compatibility_date": "2026-11-01", "workers_dev": False, "preview_urls": False,
+                                      "assets": {"directory": f"./{city}"}, "routes": [{"pattern": f"{city}.isoworld.xyz", "custom_domain": True}]}, indent=2) + "\n")
+        # Only switch the deployable folder after the browser gate passes.
+        lock = os.open(site, os.O_RDONLY)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            previous = Path(tmp) / "previous"
+            if final.exists():
+                final.rename(previous)
+            try:
+                staged.rename(final)
+                staged_config.replace(config)
+            except OSError:
+                if final.exists():
+                    final.rename(staged)
+                if previous.exists():
+                    previous.rename(final)
+                raise
+        finally:
+            os.close(lock)
+    return dict(result, site=str(final), deploy_config=str(config))
+
+
+def migrate(city, source, output):
+    """Reuse the frozen base's assets. The new build gets fresh HTML inodes."""
+    source, output = source.resolve(), output.resolve()
+    if output.exists() or source in output.parents:
+        raise ValueError("Choose a new output folder outside the source")
+    pages = migrated_pages(source, city)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".migrate-") as tmp:
+        staged = Path(tmp) / "site"
+        # Frozen assets share storage on this filesystem. Never open a linked file for writing.
+        def link_or_copy(src, dst):
+            try:
+                os.link(src, dst)
+            except OSError:
+                shutil.copy2(src, dst)
+        shutil.copytree(source, staged, copy_function=link_or_copy,
+                        ignore=lambda folder, names: pages.keys() if Path(folder) == source else ())
+        for name, page in pages.items():
+            (staged / name).write_text(page)
+        check_viewer(staged)
+        staged.rename(output)
+    return dict(city=city, site=str(output))
 
 
 if __name__ == "__main__":
-    lib = ROOT / "web/city/openseadragon.min.js"
-    args = sys.argv[1:]; contribute = None
-    if "--contribute" in args:
-        i = args.index("--contribute")
-        if i + 1 >= len(args): sys.exit(__doc__)
-        contribute = args[i + 1]; del args[i:i + 2]
-    if len(args) != 2 or args[0] != "build": sys.exit(__doc__)
-    if not lib.is_file(): sys.exit(f"{lib} is missing")
-    print(json.dumps(build(args[1], lib, contribute)))
+    cli = argparse.ArgumentParser(description=__doc__)
+    commands = cli.add_subparsers(dest="command", required=True)
+    prepare = commands.add_parser("build", help="Build from verified intake and test both viewers")
+    prepare.add_argument("city")
+    prepare.add_argument("--contribute")
+    migration = commands.add_parser("migrate", help="Build and test new viewers over a frozen city's tiles")
+    migration.add_argument("city")
+    migration.add_argument("source", type=Path)
+    migration.add_argument("output", type=Path)
+    args = cli.parse_args()
+    if args.command == "migrate":
+        result = migrate(args.city, args.source, args.output)
+    else:
+        result = build(args.city, ROOT / "web/city/openseadragon.min.js", args.contribute)
+    print(json.dumps(result))

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Isoworld</title>
+<meta name="description" content="A city drawn as one isometric pixel-art map, by the people who live there.">
+<style>
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); overflow:hidden; }
+#map { position:fixed; inset:0; }
+.more, .credit { color:var(--muted); }
+.more { border-top:1px solid var(--line); }
+.credit { position:fixed; bottom:2px; right:8px; font-size:10px; background:var(--bg); padding:0 4px; pointer-events:none; }
+#fail:not([hidden]), noscript { position:fixed; inset:48% 0 auto; text-align:center; background:var(--bg); }
+</style>
+<!--SHARED_STYLE-->
+</head>
+<body>
+<div id="map" aria-label="City map. Drag to move, scroll or pinch to zoom."></div>
+<div id="info" class="panel">
+  <!--CITY_HEADER-->
+  <div class="more" id="details">
+    <p id="scope"></p>
+    <p>Drawn with Qwen-Image 2.1 from Google’s Photorealistic 3D Tiles. Water outlines © OpenStreetMap contributors.</p>
+    <p>Drawings · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+  </div>
+</div>
+<div id="controls" class="panel" role="group" aria-label="Map controls">
+  <button id="zoomOut" class="zoom" aria-label="Zoom out">−</button>
+  <button id="zoomIn" class="zoom" aria-label="Zoom in">+</button>
+  <button id="home">Whole map</button>
+  <button id="about" aria-pressed="true" aria-controls="details">About</button>
+</div>
+<div class="credit">Google · © OpenStreetMap contributors · Built with Qwen</div>
+<div id="fail" hidden>The map could not be loaded. Try again in a moment.</div>
+<noscript>This map needs JavaScript.</noscript>
+<script src="openseadragon.min.js"></script>
+<script>
+const C = /*CITY*/null;
+const $ = (id) => document.getElementById(id);
+document.title = `${C.name} · Isoworld`;
+$("scope").textContent = C.areas.map(a => a.area.replaceAll("-", " ")).join(" · ") + " · " + C.have[0].length.toLocaleString() + " drawn tiles";
+function toggleAbout() {
+  $("about").setAttribute("aria-pressed", String(!$("info").classList.toggle("min")));
+}
+$("about").addEventListener("click", toggleAbout);
+if (matchMedia("(max-width: 600px)").matches) toggleAbout();
+
+const T = C.tile, [W, H] = C.size, full = Math.ceil(Math.log2(Math.max(W, H) * T));     // OpenSeadragon's level of full size
+const have = C.have.map((keys) => new Set(keys));
+try {
+  const viewer = OpenSeadragon({
+    element: $("map"), showNavigationControl: false, animationTime: 0.6, springStiffness: 9, zoomPerScroll: 1.35,
+    maxZoomPixelRatio: 2, minZoomImageRatio: 0.6, visibilityRatio: 0.3, imageSmoothingEnabled: true, crossOriginPolicy: false,
+    gestureSettingsMouse: { clickToZoom: false }, gestureSettingsTouch: { clickToZoom: false },
+    tileSources: {
+      width: W * T, height: H * T, tileSize: T, minLevel: full - (C.levels - 1), maxLevel: full,
+      getTileUrl: (level, x, y) => `${C.tiles}/${full - level}/${x}_${y}.webp`,
+      tileExists: (level, x, y) => have[full - level]?.has(`${x}_${y}`) ?? false,
+    },
+  });
+  viewer.addOnceHandler("open", () => {
+    document.documentElement.dataset.renderer = "openseadragon";
+    const camera = location.hash.slice(1).split(",").map(Number);
+    if (camera.length === 3 && camera.every(Number.isFinite) && camera[2] > 0) {
+      const item = viewer.world.getItemAt(0);
+      viewer.viewport.zoomTo(item.imageToViewportZoom(camera[2]), null, true);
+      viewer.viewport.panTo(item.imageToViewportCoordinates(camera[0], camera[1]), true);
+      return;
+    }
+    // On a tall phone a whole landscape map fits into a narrow strip. Open on the drawn centre.
+    const canvas = viewer.viewport.getContainerSize();
+    const cover = Math.min(3, (W / H) * (canvas.y / canvas.x));
+    if (canvas.x <= 600 && cover > 1) {
+      viewer.viewport.zoomTo(viewer.viewport.getHomeZoom() * cover, null, true);
+      viewer.viewport.applyConstraints(true);
+    }
+  });
+  $("home").addEventListener("click", () => viewer.viewport.goHome());
+  for (const [id, factor] of [["zoomIn", 1.5], ["zoomOut", 1 / 1.5]]) {
+    $(id).addEventListener("click", () => { viewer.viewport.zoomBy(factor); viewer.viewport.applyConstraints(); });
+  }
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const control = {"+": "zoomIn", "=": "zoomIn", "-": "zoomOut", "0": "home", "i": "about"}[e.key];
+    if (control) { e.preventDefault(); $(control).click(); }
+  });
+  viewer.addHandler("open-failed", () => { $("fail").hidden = false; });
+  viewer.addHandler("zoom", () => { viewer.drawer.setImageSmoothingEnabled?.(viewer.viewport.viewportToImageZoom(viewer.viewport.getZoom()) < 1.5); });
+} catch (e) { $("fail").hidden = false; }
+</script>
+</body>
+</html>

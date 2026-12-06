@@ -1,5 +1,6 @@
-"""Render the common city panel and preserve each viewer's native drawing engine."""
+"""Build city viewers from the shared WebGL renderer and retain classic fallbacks."""
 import argparse
+import hashlib
 import html
 import json
 import re
@@ -21,8 +22,54 @@ def styles():
     return '<style id="isoworld-city-style">\n' + (SHARED / "city.css").read_text() + '</style>'
 
 
-def city_page(city):
-    template = (ROOT / "web/city/index.html").read_text()
+# Only replace the inspected legacy implementation. New frames and city metadata stay in its prefix.
+LEGACY_RENDERER = "a4fc3c373c99657757ad02a3fff501b484cfa26ac49b28879f04bb63e1d2c39b"
+VIEWER_START = "// BEGIN shared Isoworld renderer "
+VIEWER_END = "// END shared Isoworld renderer\n"
+
+
+def shared_renderer():
+    source = (SHARED / "viewer.js").read_text()
+    digest = hashlib.sha256(source.encode()).hexdigest()
+    return f"{VIEWER_START}{digest}\n{source}{VIEWER_END}"
+
+
+def install_renderer(page):
+    if VIEWER_START in page:
+        before, remainder = page.split(VIEWER_START, 1)
+        digest, remainder = remainder.split("\n", 1)
+        source, after = remainder.split(VIEWER_END, 1)
+        if hashlib.sha256(source.encode()).hexdigest() != digest:
+            raise ValueError("Embedded renderer differs from its recorded version")
+        return before + shared_renderer() + after
+    start = page.index("const AVIF_PROBE =")
+    end = page.index("</script>", start)
+    if hashlib.sha256(page[start:end].encode()).hexdigest() != LEGACY_RENDERER:
+        raise ValueError("Unknown Vancouver renderer. Compare its changes before migrating.")
+    # Metro-specific data remains in the deployment, alongside its packed frame definitions.
+    pins = re.search(r"^const PINS = .*?;$", page[start:end], re.M).group()
+    config = """const cityTiles = null;
+const features = {
+  traffic: {
+    start: async (viewer, item) => {
+      const { startTraffic } = await import("./traffic.js?v=85e33c35");
+      return startTraffic(viewer, "traffic-v6", item);
+    },
+    worker: () => new Worker(`traffic-worker.js?wv=17f10efd${location.search ? "&" + location.search.slice(1) : ""}`, {type:"module"}),
+    options: { base: TRAFFIC, v: "85e33c35" },
+  },
+  planes: { load: () => import("./planes-v5/planes.js"), feed: "https://yvr.isoworld.xyz/api/live", occlusion: false, },
+  provenance: true,
+};
+""" + pins + "\n"
+    return page[:start] + config + shared_renderer() + page[end:]
+
+
+def city_page(city, *, classic=False):
+    filename = "classic.html" if classic else "index.html"
+    template = (ROOT / "web/city" / filename).read_text()
+    if not classic:
+        template = template.replace("<!--VIEWER-->", shared_renderer())
     names = dict.fromkeys(area["contributor"] for area in city["areas"])
     byline = ", ".join(f'<a href="https://github.com/{html.escape(n, quote=True)}">@{html.escape(n)}</a>' for n in names)
     data = json.dumps(city, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
@@ -44,20 +91,29 @@ def vancouver_page(original):
     return result.replace("</head>", styles() + "\n</head>")
 
 
+def migrated_pages(source, viewer):
+    pages = {}
+    if viewer == "vancouver":
+        for name in ("index.html", "classic.html"):
+            page = vancouver_page((source / name).read_text())
+            pages[name] = install_renderer(page) if name == "index.html" else page
+    else:
+        old = (source / "index.html").read_text()
+        data, _ = json.JSONDecoder().raw_decode(old.split("const C = ", 1)[1])
+        if viewer != "city" and data["city"] != viewer:
+            raise ValueError("The selected base belongs to a different city")
+        pages["index.html"] = city_page(data)
+        pages["classic.html"] = city_page(data, classic=True)
+    return pages
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Write city viewer HTML into a new overlay directory, reusing the published tiles.")
     parser.add_argument("viewer", choices=["vancouver", "city"])
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    pages = {}
-    if args.viewer == "vancouver":
-        for name in ("index.html", "classic.html"):
-            pages[name] = vancouver_page((args.source / name).read_text())
-    else:
-        old = (args.source / "index.html").read_text()
-        data, _ = json.JSONDecoder().raw_decode(old.split("const C = ", 1)[1])
-        pages["index.html"] = city_page(data)
+    pages = migrated_pages(args.source, args.viewer)
     args.output.mkdir(parents=True, exist_ok=False)
     for name, page in pages.items():
         (args.output / name).write_text(page)

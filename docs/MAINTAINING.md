@@ -41,6 +41,8 @@ listed under `warnings`; look at those first.
 
 ## 4. Publish
 
+    npm ci --prefix renderer
+    (cd renderer && npx playwright install chromium)
     uv run python tools/publish.py build <city>
 
 This builds `work/site/<city>/` (the viewer and the tiles at several sizes) from every area of the city whose check
@@ -85,11 +87,28 @@ need a new deploy, and Daniel approves each one. The deploy folder adds a `_head
 
 ## City interface and world directory
 
-Edit `web/shared/city-header.html` and `web/shared/city.css` for shared controls and navigation. Standard city builds
-embed them. For an existing frozen deployment, `python tools/city_shell.py city BASE NEW_OVERLAY` renders its current
-published metadata through the latest template. Use `vancouver` for its WebGL and classic viewers. Apply the resulting
-HTML to a fresh copy of the production build, replacing files atomically if assets share inodes. Keep Vancouver's
-existing release checks. The overlay command expects a pre-directory Vancouver base or one carrying the shared shell.
+All cities embed the WebGL 2 engine from `web/shared/viewer.js`. Change camera behaviour, tile loading, or
+miniature blur there. The contributor manifest supplies the dimensions, tile size, available cells and zoom levels.
+Vancouver supplies packed frames and optional layers for traffic, planes and provenance. The shared city header
+and navigation are in `web/shared/city-header.html` and `web/shared/city.css`. OpenSeadragon in `classic.html`
+opens automatically when WebGL 2 is unavailable.
+
+For a viewer update over an existing frozen city, reuse its published tiles. The same command is the final viewer
+step for a Vancouver candidate assembled by the packed-layer pipeline. Choose a fresh destination beside the input
+to share its frozen assets. Both folders must be treated as immutable.
+
+    uv run python tools/publish.py migrate <city> FROZEN_BASE NEW_BUILD
+
+Both `build` and `migrate` run Chromium on the finished files with local HTTP Range support. The check verifies
+the embedded source hash, real WebGL textures, blur, zoom around the cursor, drag, touch pinch, navigation links
+and the automatic fallback. A failed check leaves the previous build available. To use an installed Chromium, set
+`ISOWORLD_CHROMIUM` to its executable. To repeat the check on a hosted candidate, pass the city page URL.
+
+    node tools/check_viewer.mjs CITY_PREVIEW_URL
+
+For Vancouver, also run the existing lite2 and live-planes checks and verify pack requests return HTTP 206 on its
+preview host. The first migration verifies the frozen legacy renderer before extracting it. If it has changed,
+review those edits and incorporate them into the shared source or the city configuration before migrating.
 
 The homepage Worker is `web/world/worker.mjs`. The directory stays usable as HTML while the optional globe loads.
 It uses the latest registry, with a copy packaged at deploy time for outages. City URLs follow the project subdomain
