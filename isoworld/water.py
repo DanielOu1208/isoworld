@@ -20,8 +20,10 @@ How a pixel becomes water:
    else stays drawn. OSM structures are never water. A flooded region is dropped unless at least
    `blue_share` of it is drawn blue (OSM docks and basins can hold dry boatyards as flat as water).
    Outside OSM water nothing is water, except within `grow_m` of a body: surfaces touching the water,
-   no more than `grow_above_m` above the nearest water and no redder than blue in the render (OSM
+   no more than `grow_above_m` above the nearest body's level and no redder than blue in the render (OSM
    shorelines are often metres off, and beaches are as flat as the surf, so colour has to decide).
+   The level, not the height of the nearest flooded pixel: the flood climbs a smooth shore up to
+   `rise_max_m`, and a grey quay beside it must not count as within `grow_above_m` of the water.
 4. Clean-up. Water specks under `min_water_px` are dropped. A region enclosed by water joins it when it
    is smaller than `max_gap_px` or no more than `above_level_m` above the water around it (foam and
    wave crests the mesh lifts). Mesh holes are water where their ground, at the nearest water's level,
@@ -244,6 +246,7 @@ def water_mask(height, render, drawn, origin, camera, osm, pack):
     d16 = drawn.astype(np.int16)
     blue = d16[..., 2] - d16[..., 0] >= pack["blue_margin"]
     core = np.zeros((H, W), bool)
+    core_level = np.full((H, W), np.nan)               # the level of the body each water pixel belongs to
     bodies = []
     counts = {"flood_px": 0, "step_edge_px": 0, "kept_px": 0, "not_blue_px": 0, "structure_px": int((on_struct & finite).sum())}
     for k in np.unique(body[body > 0]).tolist():
@@ -269,6 +272,7 @@ def water_mask(height, render, drawn, origin, camera, osm, pack):
         beside = ndi.maximum_filter(np.where(flood, hgt, -np.inf), size=3)
         edge = sel & ~flood & (hgt <= beside + pack["above_level_m"]) & (hgt <= level + pack["rise_max_m"])
         core |= flood | edge
+        core_level[flood | edge] = level
         rec.update(level_m=round(level, 2), water_px=int((flood | edge).sum()), not_blue_px=int(dry.sum()),
                    kept_px=int((sel & ~flood & ~edge).sum()))
         counts["flood_px"] += int(flood.sum())
@@ -282,7 +286,7 @@ def water_mask(height, render, drawn, origin, camera, osm, pack):
         idx = ndi.distance_transform_edt(~core, return_distances=False, return_indices=True)
         ref = hgt[idx[0], idx[1]]                      # height of the nearest flooded water
         rgb = render.astype(np.int16)
-        grow = (near_water & (body == 0) & (hgt <= ref + pack["grow_above_m"])
+        grow = (near_water & (body == 0) & (hgt <= core_level[idx[0], idx[1]] + pack["grow_above_m"])
                 & (rgb[..., 2] >= rgb[..., 0]))        # blue at least red: water and foam, not sand or soil
         mask = _touching(core, grow)
         counts["grown_px"] = int((mask & ~core).sum())
