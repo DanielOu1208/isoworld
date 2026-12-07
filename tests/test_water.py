@@ -141,3 +141,16 @@ def test_island_inside_box():
 
 def test_no_coastline_no_sea():
     assert osm.sea_polygons([], BOX) == ([], 0)
+
+
+def test_quay_beside_a_sloping_shore_stays():
+    """The flood climbs a smooth shore to 1.3 m; a grey quay 1.35 m above the level beyond the OSM edge is not water."""
+    drawn, render, height, inside, gj = scene(noise=0.02)
+    yy, xx = np.mgrid[0:H, 0:W]
+    (y0, y1), (x0, x1) = WATER_ROWS, WATER_COLS
+    shore = inside & (yy >= y1 - 40)
+    height[shore] += (np.minimum(yy[shore] - (y1 - 40), 20) / 20 * 1.3).astype(np.float32)
+    quay = (yy >= y1) & (yy < y1 + 30) & (xx >= x0) & (xx < x1)
+    height[quay] -= 5.0 - 1.35                          # land is 5 m above the level; the quay 1.35 m
+    _, mask, _ = water.fill(drawn, render, height, (0, 0), CAMERA, gj, pack=PACK)
+    assert not mask[quay].any()
