@@ -41,6 +41,12 @@ def _cuda_device():
     return '' if not first or first in ('-1', 'NoDevFiles') else first
 
 
+def _smi_num(v):
+    """A number nvidia-smi printed, as an int: WSL 2 prints decimals ('32.20'), some drivers '[N/A]' (None)."""
+    try: return int(float(v))
+    except ValueError: return None
+
+
 def gpu():
     """{kind, name, vram_mib, used_mib, temp_c} of the device the model runs on (respecting CUDA_VISIBLE_DEVICES), or None.
     kind is nvidia (what the Vancouver map was drawn on), amd or apple. used_mib and temp_c are None where the system does not report them."""
@@ -51,7 +57,7 @@ def gpu():
             p = subprocess.run(cmd, capture_output=True, text=True)
             if not p.returncode and p.stdout.strip():
                 idx, name, total, used, temp = [v.strip() for v in p.stdout.strip().splitlines()[0].split(',')]
-                return dict(kind='nvidia', index=int(idx), name=name, vram_mib=int(total), used_mib=int(used), temp_c=int(temp))
+                return dict(kind='nvidia', index=int(idx), name=name, vram_mib=int(float(total)), used_mib=_smi_num(used), temp_c=_smi_num(temp))
     if MAC and platform.machine() == 'arm64':                # the model shares the machine's one memory pool
         return dict(kind='apple', name=_out('sysctl', '-n', 'machdep.cpu.brand_string') or 'Apple Silicon', vram_mib=int(ram_gib('MemTotal') * 1024), used_mib=None, temp_c=None)
     for dev in sorted(glob.glob('/sys/class/drm/card[0-9]*/device')):                                      # AMD, through the kernel's amdgpu driver

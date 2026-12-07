@@ -84,3 +84,13 @@ def test_gpu_lock_path_per_card_and_override(monkeypatch, tmp_path):
 
     monkeypatch.setenv("ISOWORLD_GPU_LOCK", str(tmp_path / "custom.lock"))
     assert host._gpu_lock_path() == tmp_path / "custom.lock"
+
+
+def test_gpu_wsl_decimals_and_not_available(monkeypatch):
+    """WSL 2's nvidia-smi prints the temperature with decimals; some drivers print [N/A] (issue #9)."""
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    _fake_nvidia(monkeypatch, {"0": "0, NVIDIA GeForce RTX 4080, 16376, 1200, 32.20"})
+    assert host.gpu() == dict(kind="nvidia", index=0, name="NVIDIA GeForce RTX 4080", vram_mib=16376, used_mib=1200, temp_c=32)
+    _fake_nvidia(monkeypatch, {"0": "0, NVIDIA GeForce RTX 4080, 16376, [N/A], [N/A]"})
+    g = host.gpu()
+    assert g["used_mib"] is None and g["temp_c"] is None
