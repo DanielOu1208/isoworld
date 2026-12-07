@@ -4,6 +4,7 @@ name = "Lyon"
 area = "centre"
 contributor = "gregoiredumas"
 issue = 9
+state = "pilot-approved"
 
 [camera]
 lat = 45.7573

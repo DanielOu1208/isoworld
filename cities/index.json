@@ -14,7 +14,7 @@
    {"area": "centre", "tiles": [-22, -8, 22, 11], "state": "published", "issue": 14, "contributor": "creslinux"}
   ]},
   {"city": "lyon", "name": "Lyon", "camera": [45.7573, 4.832], "areas": [
-   {"area": "centre", "tiles": [-3, -2, 3, 1], "state": "claimed", "issue": 9, "contributor": "gregoiredumas"}
+   {"area": "centre", "tiles": [-3, -2, 3, 1], "state": "pilot-approved", "issue": 9, "contributor": "gregoiredumas"}
   ]},
   {"city": "rome", "name": "Rome", "camera": [41.9126, 12.4836], "areas": [
    {"area": "centre", "tiles": [-30, -14, 30, 14], "state": "pilot-approved", "issue": 15, "contributor": "creslinux"}
