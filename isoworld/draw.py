@@ -50,6 +50,16 @@ def prep_new(job, render, ring):
     return prep(job, render, labels)
 
 
+def _sampler_env():
+    # AMD ROCm: PyTorch's expandable_segments can fail HIP memory mapping with OOM during VAE decode on some cards
+    # (RX 9070 XT, ROCm 7.2). Leave the HIP allocator at its default on AMD; keep expandable_segments on NVIDIA
+    # unless the caller overrides PYTORCH_CUDA_ALLOC_CONF. Memory only: the picture is the same.
+    g = host.gpu()
+    alloc = {} if (g and g['kind'] == 'amd') else dict(PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True')
+    return dict(MPS_POOL, **alloc, **os.environ, PYTHONDONTWRITEBYTECODE='1',
+                HF_HOME=str(pack.model_root() / 'hf'), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
+
+
 def run(job):
     """Sample, then decode, each in its own process, holding the GPU lock. Resumes after an interrupted decode."""
     p = pack.check_code()                         # the model folder is verified by each sampler process itself
@@ -63,8 +73,7 @@ def run(job):
     try:
         steps = ([] if (job / 'work/latents.pt').is_file() else ['sample']) + ['decode']
         for step in steps:
-            env = dict(MPS_POOL, **os.environ, PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True', PYTHONDONTWRITEBYTECODE='1',
-                       HF_HOME=str(pack.model_root() / 'hf'), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
+            env = _sampler_env()
             cmd = host.wrap([pack.env_python(), '-B', Path(__file__).with_name('_sampler.py'), step, job, pack.REPO / 'vendor/v2', pack.model_root(), pack.manifest_path(), settings])
             with open(job / 'draw.log', 'a') as log:
                 proc = subprocess.Popen(cmd, stdout=log, stderr=log, env=env)
