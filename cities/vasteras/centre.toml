@@ -4,7 +4,7 @@ name = "Västerås"
 area = "centre"
 contributor = "estridell"
 issue = 6
-state = "pilot-approved"
+state = "published"
 
 [camera]
 lat = 59.6122

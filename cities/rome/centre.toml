@@ -4,7 +4,7 @@ name = "Rome"
 area = "centre"
 contributor = "creslinux"
 issue = 15
-state = "pilot-approved"
+state = "published"
 
 [camera]
 lat = 41.9126

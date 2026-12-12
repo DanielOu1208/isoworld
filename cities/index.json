@@ -5,10 +5,10 @@
    {"area": "port", "tiles": [1, -2, 12, 5], "state": "published", "issue": 1, "contributor": "DanielOu1208"}
   ]},
   {"city": "bath", "name": "Bath", "camera": [51.3806, -2.3603], "areas": [
-   {"area": "centre", "tiles": [-22, -8, 17, 10], "state": "pilot-approved", "issue": 18, "contributor": "creslinux"}
+   {"area": "centre", "tiles": [-22, -8, 17, 10], "state": "published", "issue": 18, "contributor": "creslinux"}
   ]},
   {"city": "cambridge", "name": "Cambridge", "camera": [52.2053, 0.1219], "areas": [
-   {"area": "centre", "tiles": [-16, -8, 25, 13], "state": "pilot-approved", "issue": 23, "contributor": "creslinux"}
+   {"area": "centre", "tiles": [-16, -8, 25, 13], "state": "published", "issue": 23, "contributor": "creslinux"}
   ]},
   {"city": "edinburgh", "name": "Edinburgh", "camera": [55.9624, -3.1876], "areas": [
    {"area": "centre", "tiles": [-22, -8, 22, 11], "state": "published", "issue": 14, "contributor": "creslinux"}
@@ -17,11 +17,11 @@
    {"area": "centre", "tiles": [-3, -2, 3, 1], "state": "pilot-approved", "issue": 9, "contributor": "gregoiredumas"}
   ]},
   {"city": "rome", "name": "Rome", "camera": [41.9126, 12.4836], "areas": [
-   {"area": "centre", "tiles": [-30, -14, 30, 14], "state": "pilot-approved", "issue": 15, "contributor": "creslinux"}
+   {"area": "centre", "tiles": [-30, -14, 30, 14], "state": "published", "issue": 15, "contributor": "creslinux"}
   ]},
   {"city": "vancouver", "name": "Vancouver", "camera": [49.286, -123.109], "url": "https://vancouver.isoworld.xyz", "drawn": [[116, -38, 117, 94], [-40, -37, -26, 64], [113, -37, 116, 94], [117, -37, 118, 94], [111, -36, 113, 94], [118, -36, 120, 94], [110, -35, 111, 94], [108, -34, 110, 94], [106, -33, 108, 94], [-79, -32, -71, -8], [99, -32, 106, 94], [-71, -31, -40, 64], [2, -31, 10, 94], [98, -31, 99, 94], [97, -30, 98, 94], [-9, -29, 2, 94], [96, -29, 97, 94], [-12, -28, -9, 94], [95, -28, 96, 94], [120, -28, 121, 94], [-26, -27, -12, 94], [10, -27, 42, 94], [121, -27, 122, 94], [-80, -26, -79, -8], [94, -26, 95, 94], [93, -25, 94, 94], [92, -24, 93, 94], [42, -23, 43, 94], [90, -23, 92, 94], [88, -22, 90, 94], [43, -21, 56, 94], [86, -21, 88, 94], [84, -20, 86, 94], [56, -19, 84, 94], [122, -14, 184, 0], [-76, -8, -71, 25], [122, 0, 182, 1], [122, 1, 179, 2], [122, 2, 177, 3], [122, 3, 174, 4], [122, 4, 172, 5], [122, 5, 171, 6], [122, 6, 170, 7], [122, 7, 169, 8], [122, 8, 168, 10], [122, 10, 166, 11], [122, 11, 165, 12], [122, 12, 159, 94], [159, 24, 162, 94], [208, 24, 214, 94], [-75, 25, -71, 64], [180, 25, 181, 94], [202, 25, 208, 94], [214, 25, 217, 94], [162, 26, 163, 94], [199, 26, 202, 94], [217, 26, 220, 94], [196, 27, 199, 93], [220, 27, 221, 94], [163, 28, 164, 94], [181, 28, 196, 93], [221, 28, 223, 94], [223, 29, 224, 94], [164, 31, 165, 94], [224, 31, 225, 94], [165, 32, 167, 94], [225, 32, 227, 94], [167, 33, 180, 94], [227, 33, 230, 94], [230, 34, 235, 94], [235, 35, 239, 94], [239, 36, 241, 94], [241, 37, 245, 94], [245, 38, 277, 94], [277, 47, 278, 94], [278, 63, 279, 66], [-35, 64, -26, 65], [-33, 65, -26, 70], [-30, 70, -26, 71], [-27, 71, -26, 94], [278, 73, 279, 94], [-35, 84, -27, 94]], "areas": []},
   {"city": "vasteras", "name": "Västerås", "camera": [59.6122, 16.5456], "areas": [
-   {"area": "centre", "tiles": [-6, -3, 6, 3], "state": "pilot-approved", "issue": 6, "contributor": "estridell"}
+   {"area": "centre", "tiles": [-6, -3, 6, 3], "state": "published", "issue": 6, "contributor": "estridell"}
   ]},
   {"city": "york", "name": "York", "camera": [53.9614, -1.0853], "areas": [
    {"area": "centre", "tiles": [-12, -9, 14, 9], "state": "published", "issue": 4, "contributor": "creslinux"}
