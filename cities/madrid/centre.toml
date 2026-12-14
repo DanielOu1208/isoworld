@@ -1,0 +1,19 @@
+schema = 1
+city = "madrid"
+name = "Madrid"
+area = "centre"
+contributor = "nozamdavid"
+issue = 20
+
+[camera]
+lat = 40.3779
+lon = -3.7058
+
+[tiles]
+x0 = -33
+y0 = -28
+x1 = 32
+y1 = 10
+
+[pilot]
+blocks = [[-1, -14], [10, -14], [-8, -9], [6, -25]]

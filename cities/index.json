@@ -16,6 +16,9 @@
   {"city": "lyon", "name": "Lyon", "camera": [45.7573, 4.832], "areas": [
    {"area": "centre", "tiles": [-3, -2, 3, 1], "state": "pilot-approved", "issue": 9, "contributor": "gregoiredumas"}
   ]},
+  {"city": "madrid", "name": "Madrid", "camera": [40.3779, -3.7058], "areas": [
+   {"area": "centre", "tiles": [-33, -28, 32, 10], "state": "claimed", "issue": 20, "contributor": "nozamdavid"}
+  ]},
   {"city": "rome", "name": "Rome", "camera": [41.9126, 12.4836], "areas": [
    {"area": "centre", "tiles": [-30, -14, 30, 14], "state": "published", "issue": 15, "contributor": "creslinux"}
   ]},
