@@ -8,7 +8,7 @@ import { toPx, ground, tileQuad, snap, quadsOverlap, TILE, MPP } from "./project
 const SECONDS_PER_TILE = 50;          // 16 GB RTX 5070 Ti: whole-area draw of Barcelona port, Dec 2, 2026 (46 s in full blocks, 54 s over all 77 tiles)
 const DOLLARS_PER_TILE = 0.01;        // rented RTX 4090
 const TILE_KM2 = (TILE * MPP / 1000) * (TILE * MPP / 1000 / Math.sin(Math.PI / 6));
-const MAX_TILES = 2500, MAX_SIDE = 200, MAX_OFFSET = 300, MAX_NORTH = 45, MAX_SOUTH = 95;     // as in tools/registry.py
+const MIN_TILES = 50, MIN_PUBLISH_TILES = 200, MAX_TILES = 2500, MAX_SIDE = 200, MAX_OFFSET = 300, MAX_NORTH = 45, MAX_SOUTH = 95;     // as in tools/registry.py
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const COLOURS = { mine: "#ffb547", claimed: "#ff8f8f", "pilot-approved": "#c9a6ff", published: "#7fe0a0" };
@@ -319,6 +319,7 @@ function problems() {
   if (Math.abs(state.rect[0]) > MAX_OFFSET || Math.abs(state.rect[2]) > MAX_OFFSET || state.rect[1] < -MAX_NORTH || state.rect[3] > MAX_SOUTH)
     out.push(`The rectangle must lie within ${MAX_OFFSET} tiles east or west, ${MAX_NORTH} north and ${MAX_SOUTH} south of the camera target.`);
   if (x1 - x0 < 3 || y1 - y0 < 3) out.push("Make it at least 3 by 3 tiles, the size of one pilot block.");
+  if (n < MIN_TILES) out.push(`Make it at least ${MIN_TILES} tiles.`);
   const mine = tileQuad(...state.camera, ...state.rect), hits = [];
   for (const c of state.cities) for (const a of c.areas) {
     const hit = state.city && c.city === state.city.city
@@ -420,9 +421,10 @@ function render() {
 
   const size = $("sizeNote");
   size.className = "hint";
-  if (n < 100) size.textContent = "A bit small. 100 to 500 tiles makes a good first area.";
+  if (n < MIN_TILES) size.textContent = `Minimum area size is ${MIN_TILES} tiles. A new city needs at least ${MIN_PUBLISH_TILES} tiles in total to go live.`;
+  else if (!state.city && n < MIN_PUBLISH_TILES) size.textContent = `A new city needs at least ${MIN_PUBLISH_TILES} tiles in total to go live on its own subdomain. Start with ${MIN_PUBLISH_TILES} to 500 tiles, or add another piece later.`;
   else if (n <= 500) { size.textContent = "A good size for a first area."; size.classList.add("ok"); }
-  else size.textContent = "Large for a first area. A city is drawn in pieces: start with 100 to 500 tiles, then claim the next piece beside it.";
+  else size.textContent = `Large for a first area. A city is drawn in pieces: start with ${MIN_PUBLISH_TILES} to 500 tiles, then claim the next piece beside it.`;
   if (state.capped) { size.textContent = `One area can have at most ${MAX_TILES.toLocaleString()} tiles for now, so the rectangle stops there. A city is drawn in pieces: claim the next piece beside it later.`; size.classList.add("warn"); }
 
   // The 3D check belongs to this ground: another rectangle has to be checked again. Google Earth's search link finds

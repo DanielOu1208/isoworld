@@ -42,7 +42,9 @@ GRANT_HOURS = 72
 PILOT = re.compile(r"^/pilot((?:[ \t]+-?\d{1,4},-?\d{1,4})+)[ \t]*$", re.M)
 MAINTAINERS = {"OWNER", "MEMBER", "COLLABORATOR"}
 STATES = ("claimed", "pilot-approved", "published")
-MAX_TILES = 2_500           # a hard cap for now (Dec 1, 2026): about 28 hours on an RTX 5070 Ti; the page suggests 100-500
+MIN_TILES = 50              # minimum tiles for a new claimed area
+MIN_PUBLISH_TILES = 200     # minimum drawn tiles for a city to publish on its own subdomain
+MAX_TILES = 2_500           # a hard cap for now (Dec 1, 2026): about 28 hours on an RTX 5070 Ti; the page suggests 200-500
 MAX_SIDE = 200              # tiles along one side
 MAX_OFFSET = 300            # tiles east or west of the camera target (about 51 km)
 MAX_NORTH, MAX_SOUTH = 45, 95   # tiles: the camera's far plane ends 18 km north of the target, and ground 37 km south falls behind it
@@ -175,7 +177,7 @@ def check_camera(lat, lon, where):
         raise Refused(f"{where}: camera must be within latitude -80..80 and longitude -180..180")
 
 
-def check_rect(rect, where):
+def check_rect(rect, where, *, min_tiles=1):
     x0, y0, x1, y1 = rect
     if not all(_int(v) for v in rect):
         raise Refused(f"{where}: x0, y0, x1, y1 must be whole numbers")
@@ -185,8 +187,11 @@ def check_rect(rect, where):
         raise Refused(f"{where}: the rectangle must lie within {MAX_OFFSET} tiles east or west, {MAX_NORTH} north and {MAX_SOUTH} south of the camera target")
     if x1 - x0 > MAX_SIDE or y1 - y0 > MAX_SIDE:
         raise Refused(f"{where}: a side is longer than {MAX_SIDE} tiles")
-    if (x1 - x0) * (y1 - y0) > MAX_TILES:
-        raise Refused(f"{where}: {(x1 - x0) * (y1 - y0):,} tiles is over the limit of {MAX_TILES:,}; claim a smaller area first")
+    n = (x1 - x0) * (y1 - y0)
+    if n < min_tiles:
+        raise Refused(f"{where}: {n:,} tiles is below the minimum of {min_tiles:,}; claim a larger area")
+    if n > MAX_TILES:
+        raise Refused(f"{where}: {n:,} tiles is over the limit of {MAX_TILES:,}; claim a smaller area first")
 
 
 def check_blocks(blocks, rect, where):
@@ -387,7 +392,7 @@ def claim(issue, comments):
     lat, lon = float(f["lat"]), float(f["lon"])
     check_camera(lat, lon, "the camera")
     rect = tuple(int(f[k]) for k in ("x0", "y0", "x1", "y1"))
-    check_rect(rect, "the rectangle")
+    check_rect(rect, "the rectangle", min_tiles=MIN_TILES)
     blocks = parse_pilot(comments)
     if not blocks:
         raise Refused("no pilot blocks yet: a maintainer comments `/pilot X,Y X,Y ...` (top-left tile of each 3 x 3 block), then adds the label again")

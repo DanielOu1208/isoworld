@@ -17,10 +17,15 @@ def test_vancouver_shell_refresh_preserves_city_content():
 
 
 def test_city_shell_renders_data_and_credits_before_javascript():
-    data = {"name": "Sample & City", "areas": [{"contributor": "artist"}],
-            "note": "</script>", "contribute": None}
+    data = {"city": "sample", "name": "Sample & City", "have": [["0_0", "1_0"]],
+            "areas": [{"contributor": "artist"}], "note": "</script>", "contribute": None}
     new = city_page(data)
-    assert "Isometric Sample &amp; City" in new
+    assert "<title>Isometric Sample &amp; City</title>" in new
+    assert '<meta property="og:title" content="Isometric Sample &amp; City">' in new
+    assert '<meta property="og:image" content="https://sample.isoworld.xyz/preview.jpg">' in new
+    assert '<meta property="og:url" content="https://sample.isoworld.xyz/">' in new
+    assert '<meta name="twitter:card" content="summary_large_image">' in new
+    assert "(2 tiles)" in new
     assert 'href="https://github.com/artist">@artist</a>' in new
     assert 'href="https://contribute.isoworld.xyz/">Contribute a city</a>' in new
     script = new.split("const C = ", 1)[1].split(";\n", 1)[0]
@@ -62,10 +67,15 @@ def test_failed_viewer_check_keeps_deployable_build(tmp_path, monkeypatch):
 
     def fail(output):
         assert (output / "classic.html").is_file()
+        assert (output / "preview.jpg").is_file()
+        with publish.Image.open(output / "preview.jpg") as preview:
+            assert preview.size == (1200, 630)
         raise RuntimeError("synthetic browser failure")
 
     monkeypatch.setattr(publish, "check_viewer", fail)
-    with pytest.raises(RuntimeError, match="synthetic browser failure"):
+    with pytest.raises(ValueError, match="at least 200 tiles"):
         publish.build("york", publish.ROOT / "web/city/openseadragon.min.js")
+    with pytest.raises(RuntimeError, match="synthetic browser failure"):
+        publish.build("york", publish.ROOT / "web/city/openseadragon.min.js", allow_small=True)
     assert old.read_text() == "last passing release"
     assert config.read_text() == "last passing config"

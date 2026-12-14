@@ -65,6 +65,40 @@ const features = {
     return page[:start] + config + shared_renderer() + page[end:]
 
 
+def city_meta(city):
+    title = "Isometric " + city["name"]
+    have0 = city.get("have", [None])[0] if isinstance(city.get("have"), list) and city.get("have") else None
+    tiles = len(have0) if isinstance(have0, list) else 0
+    scope = f" ({tiles:,} tiles)" if tiles else ""
+    desc = f"{city['name']} drawn as one isometric pixel-art map{scope}. Drag to pan, scroll or pinch to zoom."
+    esc_title = html.escape(title, quote=True)
+    esc_desc = html.escape(desc, quote=True)
+    lines = [
+        f"<title>{html.escape(title)}</title>",
+        f'<meta name="description" content="{esc_desc}">',
+        '<meta property="og:type" content="website">',
+        f'<meta property="og:title" content="{esc_title}">',
+        f'<meta property="og:description" content="{esc_desc}">',
+        '<meta name="twitter:card" content="summary_large_image">',
+        f'<meta name="twitter:title" content="{esc_title}">',
+        f'<meta name="twitter:description" content="{esc_desc}">',
+        '<meta name="twitter:creator" content="@imnotchalk">',
+    ]
+    slug = city.get("city")
+    if isinstance(slug, str) and slug:
+        base = f"https://{html.escape(slug, quote=True)}.isoworld.xyz/"
+        img = base + "preview.jpg"
+        lines[2:2] = [f'<link rel="canonical" href="{base}">']
+        lines.extend([
+            f'<meta property="og:url" content="{base}">',
+            f'<meta property="og:image" content="{img}">',
+            '<meta property="og:image:width" content="1200">',
+            '<meta property="og:image:height" content="630">',
+            f'<meta name="twitter:image" content="{img}">',
+        ])
+    return "\n".join(lines)
+
+
 def city_page(city, *, classic=False):
     filename = "classic.html" if classic else "index.html"
     template = (ROOT / "web/city" / filename).read_text()
@@ -73,7 +107,8 @@ def city_page(city, *, classic=False):
     names = dict.fromkeys(area["contributor"] for area in city["areas"])
     byline = ", ".join(f'<a href="https://github.com/{html.escape(n, quote=True)}">@{html.escape(n)}</a>' for n in names)
     data = json.dumps(city, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
-    return (template.replace("<!--SHARED_STYLE-->", styles())
+    return (template.replace("<!--CITY_META-->", city_meta(city))
+            .replace("<!--SHARED_STYLE-->", styles())
             .replace("<!--CITY_HEADER-->", header("Isometric " + city["name"], "By " + byline, city.get("contribute") or CONTRIBUTE))
             .replace("/*CITY*/null", data))
 

@@ -117,28 +117,28 @@ def test_last_maintainer_pilot_comment_wins():
 def test_second_area_must_share_camera_and_not_overlap():
     record(issue())
     with pytest.raises(registry.Refused, match="camera"):
-        registry.claim(issue(13, area="eixample", lat="41.3900", x0="20", x1="26"),
+        registry.claim(issue(13, area="eixample", lat="41.3900", x0="20", x1="27"),
                        [{"author_association": "OWNER", "body": "/pilot 20,1"}])
     with pytest.raises(registry.Refused, match="overlaps barcelona/port"):
-        registry.claim(issue(13, area="eixample", x0="19", x1="26"), [{"author_association": "OWNER", "body": "/pilot 20,1"}])
+        registry.claim(issue(13, area="eixample", x0="19", x1="27"), [{"author_association": "OWNER", "body": "/pilot 20,1"}])
     with pytest.raises(registry.Refused, match="already claimed"):
         registry.claim(issue(13), PILOT)
     with pytest.raises(registry.Refused, match="already named"):
-        registry.claim(issue(13, area="eixample", name="Barna", x0="20", x1="26"), [{"author_association": "OWNER", "body": "/pilot 20,1"}])
-    d = record(issue(13, area="eixample", x0="20", x1="26"), [{"author_association": "OWNER", "body": "/pilot 20,1"}])
+        registry.claim(issue(13, area="eixample", name="Barna", x0="20", x1="27"), [{"author_association": "OWNER", "body": "/pilot 20,1"}])
+    d = record(issue(13, area="eixample", x0="20", x1="27"), [{"author_association": "OWNER", "body": "/pilot 20,1"}])
     assert d["tiles"]["x0"] == 20                                      # touching edges are fine
 
 
 def test_new_city_on_the_same_ground_is_refused():
     record(issue())
-    # another camera 500 m east: its tiles 4..8 (1.2 to 1.9 km east of Barcelona's camera) reach into port (from 1.37 km)
+    # another camera 500 m east: its tiles 4..12 reach into port (from 1.37 km)
     with pytest.raises(registry.Refused, match="overlaps barcelona/port"):
-        registry.claim(issue(14, city="barna", name="Barna", lon="2.1760", x0="4", x1="8", y0="2", y1="5"),
+        registry.claim(issue(14, city="barna", name="Barna", lon="2.1760", x0="4", x1="12", y0="2", y1="9"),
                        [{"author_association": "OWNER", "body": "/pilot 4,2"}])
-    # its tiles 0..1 end 0.7 km east of Barcelona's camera, clear of port
-    registry.claim(issue(14, city="barna", name="Barna", lon="2.1760", x0="0", x1="3", y0="2", y1="5"),
+    # tiles west of port (-5..3) end east of Barcelona's camera, clear of port
+    registry.claim(issue(14, city="barna", name="Barna", lon="2.1760", x0="-5", x1="3", y0="2", y1="9"),
                    [{"author_association": "OWNER", "body": "/pilot 0,2"}])
-    record(issue(14, city="barna", name="Barna", lon="2.3000", x0="0", x1="4", y0="2", y1="5"),
+    record(issue(14, city="barna", name="Barna", lon="2.3000", x0="0", x1="8", y0="2", y1="9"),
            [{"author_association": "OWNER", "body": "/pilot 0,2"}])
 
 
@@ -238,6 +238,16 @@ def test_pilot_approval_sets_the_state_and_never_moves_back(cities):
 def test_claim_cannot_be_larger_than_the_cap():
     with pytest.raises(registry.Refused, match="over the limit of 2,500"):
         registry.claim(issue(x0="0", x1="51", y0="0", y1="50"), PILOT)
+
+
+def test_claim_enforces_min_tiles_while_existing_small_toml_still_loads(cities):
+    with pytest.raises(registry.Refused, match="below the minimum of 50"):
+        registry.claim(issue(x0="0", x1="7", y0="0", y1="7"), [{"author_association": "OWNER", "body": "/pilot 0,0"}])
+    # Existing legacy smaller area files remain valid in load_all()
+    d = record(issue())
+    p = cities / "barcelona" / "port.toml"
+    p.write_text(p.read_text().replace("x1 = 20\ny1 = 9", "x1 = 14\ny1 = 4").replace("[[11, 2], [16, 5]]", "[[8, 1]]"))
+    assert len(registry.load_all()) == 1
 
 
 def test_upload_grant_is_signed_for_the_contributor_only(cities):

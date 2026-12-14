@@ -24,11 +24,79 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from tools.city_shell import city_page, migrated_pages
+from tools.registry import MIN_PUBLISH_TILES
 from tools.serve_packed import RangeHandler
 from isoworld import frame, pack  # noqa: E402
 
 T = frame.TILE
 QUALITY = 90
+PREVIEW_SIZE = (1200, 630)
+PREVIEW_BG = (14, 22, 32)
+
+
+def _tile_urban(tiles0, xy, cache):
+    if xy not in cache:
+        with Image.open(tiles0 / f"{xy[0]}_{xy[1]}.webp") as im:
+            arr = np.asarray(im.resize((64, 64), Image.Resampling.BILINEAR), dtype=np.float32)
+        r, g, b = arr[..., 0], arr[..., 1], arr[..., 2]
+        green = (g > r + 10) & (g > b + 10)
+        blue = (b > r + 15) & (b > g + 5)
+        cache[xy] = float(1.0 - (green | blue).mean())
+    return cache[xy]
+
+
+def write_preview(tiles0, have0, size, out_path):
+    """Build a 1200x630 social embed preview from up to 3x2 centre tiles, stepping off parks/water when needed."""
+    W, H = size
+    nx, ny = min(W, 3), min(H, 2)
+    cx, cy = (W - nx) / 2, (H - ny) / 2
+    candidates = ((bx, by) for bx in range(W - nx + 1) for by in range(H - ny + 1))
+    bx, by = min(
+        candidates,
+        key=lambda b: (
+            -sum((b[0] + dx, b[1] + dy) in have0 for dx in range(nx) for dy in range(ny)),
+            (b[0] - cx) ** 2 + (b[1] - cy) ** 2,
+            b,
+        ),
+    )
+    # If the geometric centre falls in a park or open water, sample nearby full windows for urban detail.
+    if W >= 9 and H >= 6 and all((bx + dx, by + dy) in have0 for dx in range(nx) for dy in range(ny)):
+        cache = {}
+        win_urban = lambda x, y: sum(_tile_urban(tiles0, (x + dx, y + dy), cache) for dx in range(nx) for dy in range(ny)) / (nx * ny)
+        if win_urban(bx, by) < 0.55:
+            best = (win_urban(bx, by), bx, by)
+            for oy in (-4, -2, 0, 2, 4):
+                for ox in (-6, -3, 0, 3, 6):
+                    tx, ty = bx + ox, by + oy
+                    if not (0 <= tx <= W - nx and 0 <= ty <= H - ny):
+                        continue
+                    if not all((tx + dx, ty + dy) in have0 for dx in range(nx) for dy in range(ny)):
+                        continue
+                    dist = ((tx - cx) ** 2 + (ty - cy) ** 2) ** 0.5 / max(W, H)
+                    score = win_urban(tx, ty) - 0.35 * dist
+                    if score > best[0]:
+                        best = (score, tx, ty)
+            _, bx, by = best
+    canvas = Image.new("RGB", (nx * T, ny * T), PREVIEW_BG)
+    for dy in range(ny):
+        for dx in range(nx):
+            xy = (bx + dx, by + dy)
+            if xy in have0:
+                with Image.open(tiles0 / f"{xy[0]}_{xy[1]}.webp") as tile:
+                    canvas.paste(tile.convert("RGB"), (dx * T, dy * T))
+    tw, th = PREVIEW_SIZE
+    cw, ch = canvas.size
+    if cw * th > ch * tw:
+        nw = round(ch * tw / th)
+        left = (cw - nw) // 2
+        cropped = canvas.crop((left, 0, left + nw, ch))
+    else:
+        nh = round(cw * th / tw)
+        top = (ch - nh) // 2
+        cropped = canvas.crop((0, top, cw, top + nh))
+    cropped.resize(PREVIEW_SIZE, Image.Resampling.LANCZOS).save(
+        out_path, "JPEG", quality=88, optimize=True, progressive=True
+    )
 
 
 def check_viewer(output):
@@ -45,7 +113,7 @@ def check_viewer(output):
             thread.join()
 
 
-def _build(city, out, viewer_lib, contribute):
+def _build(city, out, viewer_lib, contribute, *, allow_small=False):
     src = pack.home() / "intake" / city; areas = []
     for check in sorted(src.glob("*/check.json")):
         c = json.loads(check.read_text()); run = json.loads((check.parent / "run.json").read_text())
@@ -55,6 +123,9 @@ def _build(city, out, viewer_lib, contribute):
     x0 = min(r["tiles"][0] for _, r, _ in areas); y0 = min(r["tiles"][1] for _, r, _ in areas)
     x1 = max(r["tiles"][2] for _, r, _ in areas); y1 = max(r["tiles"][3] for _, r, _ in areas)
     W, H = x1 - x0, y1 - y0
+    total_tiles = len({(tx, ty) for _, r, _ in areas for ty in range(r["tiles"][1], r["tiles"][3]) for tx in range(r["tiles"][0], r["tiles"][2])})
+    if not allow_small and total_tiles < MIN_PUBLISH_TILES:
+        raise ValueError(f"{city} has {total_tiles} drawn tiles; at least {MIN_PUBLISH_TILES} tiles are needed to publish (pass --allow-small to override)")
     levels = 1
     while max(W, H) > 2 ** (levels - 1): levels += 1                     # the last level holds the whole city in one tile
     build_id = hashlib.sha256("".join(sorted(json.dumps(r["tile_sha256"], sort_keys=True) for _, r, _ in areas)).encode()).hexdigest()[:10]
@@ -90,6 +161,7 @@ def _build(city, out, viewer_lib, contribute):
     middle = min(have[0], key=lambda xy: ((xy[0] - centre_x) ** 2 + (xy[1] - centre_y) ** 2, xy))
     with Image.open(tiles / "0" / f"{middle[0]}_{middle[1]}.webp") as cover:
         cover.resize((320, 320), Image.Resampling.LANCZOS).save(out / "directory.webp", quality=87)
+    write_preview(tiles / "0", have[0], (W, H), out / "preview.jpg")
     (out / "index.html").write_text(page)
     (out / "classic.html").write_text(city_page(data, classic=True))
     shutil.copyfile(viewer_lib, out / "openseadragon.min.js")
@@ -99,14 +171,14 @@ def _build(city, out, viewer_lib, contribute):
     return dict(city=city, areas=[r["area"] for _, r, _ in areas], tiles=len(have[0]), levels=levels, files=len(files), megabytes=round(sum(f.stat().st_size for f in files) / 1e6, 1), build=build_id)
 
 
-def build(city, viewer_lib, contribute=None):
+def build(city, viewer_lib, contribute=None, *, allow_small=False):
     site = pack.home() / "site"
     site.mkdir(exist_ok=True)
     final = site / city
     config = site / f"{city}.wrangler.jsonc"
     with tempfile.TemporaryDirectory(dir=site, prefix=f".{city}-") as tmp:
         staged = Path(tmp) / city
-        result = _build(city, staged, viewer_lib, contribute)
+        result = _build(city, staged, viewer_lib, contribute, allow_small=allow_small)
         staged_config = Path(tmp) / config.name
         staged_config.write_text(json.dumps({"name": f"isoworld-{city}", "compatibility_date": "2026-11-01", "workers_dev": False, "preview_urls": False,
                                       "assets": {"directory": f"./{city}"}, "routes": [{"pattern": f"{city}.isoworld.xyz", "custom_domain": True}]}, indent=2) + "\n")
@@ -132,11 +204,16 @@ def build(city, viewer_lib, contribute=None):
 
 
 def migrate(city, source, output):
-    """Reuse the frozen base's assets. The new build gets fresh HTML inodes."""
+    """Reuse the frozen base's assets. The new build gets fresh HTML and preview inodes."""
     source, output = source.resolve(), output.resolve()
     if output.exists() or source in output.parents:
         raise ValueError("Choose a new output folder outside the source")
     pages = migrated_pages(source, city)
+    skip = set(pages.keys())
+    city_data = None
+    if city != "vancouver":
+        city_data, _ = json.JSONDecoder().raw_decode((source / "index.html").read_text().split("const C = ", 1)[1])
+        skip.add("preview.jpg")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent, prefix=".migrate-") as tmp:
         staged = Path(tmp) / "site"
@@ -147,9 +224,12 @@ def migrate(city, source, output):
             except OSError:
                 shutil.copy2(src, dst)
         shutil.copytree(source, staged, copy_function=link_or_copy,
-                        ignore=lambda folder, names: pages.keys() if Path(folder) == source else ())
+                        ignore=lambda folder, names: skip if Path(folder) == source else ())
         for name, page in pages.items():
             (staged / name).write_text(page)
+        if city_data is not None:
+            have0 = {tuple(int(v) for v in xy.split("_")) for xy in city_data["have"][0]}
+            write_preview(source / city_data["tiles"] / "0", have0, tuple(city_data["size"]), staged / "preview.jpg")
         check_viewer(staged)
         staged.rename(output)
     return dict(city=city, site=str(output))
@@ -161,6 +241,7 @@ if __name__ == "__main__":
     prepare = commands.add_parser("build", help="Build from verified intake and test both viewers")
     prepare.add_argument("city")
     prepare.add_argument("--contribute")
+    prepare.add_argument("--allow-small", action="store_true", help=f"Allow publishing below {MIN_PUBLISH_TILES} tiles")
     migration = commands.add_parser("migrate", help="Build and test new viewers over a frozen city's tiles")
     migration.add_argument("city")
     migration.add_argument("source", type=Path)
@@ -169,5 +250,5 @@ if __name__ == "__main__":
     if args.command == "migrate":
         result = migrate(args.city, args.source, args.output)
     else:
-        result = build(args.city, ROOT / "web/city/openseadragon.min.js", args.contribute)
+        result = build(args.city, ROOT / "web/city/openseadragon.min.js", args.contribute, allow_small=args.allow_small)
     print(json.dumps(result))
