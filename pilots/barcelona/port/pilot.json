@@ -1,0 +1,399 @@
+{
+ "kind": "pilot",
+ "city": "barcelona",
+ "area": "port",
+ "camera": [
+  41.387,
+  2.17
+ ],
+ "tiles": [
+  1,
+  -2,
+  12,
+  5
+ ],
+ "pack": 1,
+ "model_manifest_sha256": "817ed75535396f9162e39bcf538b5ae0deecc3f59c52dabdce95b7c7684975a5",
+ "code": {
+  "commit": "6600f0dc6579e5167de5336ec4db40ce017ea4b7",
+  "modified": true
+ },
+ "google_root_requests": 0,
+ "capture": [],
+ "seconds": 368,
+ "passed": true,
+ "blocks": {
+  "8_1": {
+   "tile": [
+    8,
+    1
+   ],
+   "box": [
+    8192,
+    1024,
+    11264,
+    4096
+   ],
+   "holes_share": 1e-05,
+   "passed": true,
+   "failed_tiles": 0,
+   "tiles": [
+    {
+     "structure": 0.738,
+     "flat": 0.134,
+     "saturation_ratio": 2.02,
+     "dark": 0.14,
+     "tile": [
+      0,
+      0
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.79,
+     "flat": 0.125,
+     "saturation_ratio": 2.03,
+     "dark": 0.119,
+     "tile": [
+      1,
+      0
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.773,
+     "flat": 0.167,
+     "saturation_ratio": 2.17,
+     "dark": 0.116,
+     "tile": [
+      2,
+      0
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.798,
+     "flat": 0.275,
+     "saturation_ratio": 1.92,
+     "dark": 0.093,
+     "tile": [
+      0,
+      1
+     ],
+     "water_share": 0.125,
+     "failed": []
+    },
+    {
+     "structure": 0.722,
+     "flat": 0.112,
+     "saturation_ratio": 2.14,
+     "dark": 0.148,
+     "tile": [
+      1,
+      1
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.757,
+     "flat": 0.187,
+     "saturation_ratio": 1.93,
+     "dark": 0.113,
+     "tile": [
+      2,
+      1
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.81,
+     "flat": 0.318,
+     "saturation_ratio": 1.81,
+     "dark": 0.082,
+     "tile": [
+      0,
+      2
+     ],
+     "water_share": 0.201,
+     "failed": []
+    },
+    {
+     "structure": 0.78,
+     "flat": 0.172,
+     "saturation_ratio": 2.15,
+     "dark": 0.097,
+     "tile": [
+      1,
+      2
+     ],
+     "water_share": 0.015,
+     "failed": []
+    },
+    {
+     "structure": 0.823,
+     "flat": 0.564,
+     "saturation_ratio": 1.75,
+     "dark": 0.01,
+     "tile": [
+      2,
+      2
+     ],
+     "water_share": 0.713,
+     "failed": []
+    }
+   ],
+   "water": {
+    "bodies": [
+     {
+      "body": 14,
+      "osm_px": 178514,
+      "samples": 160647,
+      "level_m": 50.1,
+      "water_px": 171136,
+      "not_blue_px": 0,
+      "kept_px": 7378
+     },
+     {
+      "body": 15,
+      "osm_px": 236913,
+      "samples": 222465,
+      "level_m": 50.58,
+      "water_px": 236683,
+      "not_blue_px": 0,
+      "kept_px": 230
+     },
+     {
+      "body": 16,
+      "osm_px": 959275,
+      "samples": 925247,
+      "level_m": 49.9,
+      "water_px": 759501,
+      "not_blue_px": 1444,
+      "kept_px": 199774
+     },
+     {
+      "body": 17,
+      "osm_px": 2095178,
+      "samples": 2063258,
+      "level_m": 49.97,
+      "water_px": 2088856,
+      "not_blue_px": 0,
+      "kept_px": 6322
+     },
+     {
+      "body": 18,
+      "osm_px": 1,
+      "samples": 0,
+      "level_m": null
+     },
+     {
+      "body": 19,
+      "osm_px": 580241,
+      "samples": 540276,
+      "level_m": 49.32,
+      "water_px": 503500,
+      "not_blue_px": 78,
+      "kept_px": 76741
+     }
+    ],
+    "filled_share": 0.23593,
+    "rules": {
+     "flood_px": 3731991,
+     "step_edge_px": 27685,
+     "kept_px": 290445,
+     "not_blue_px": 1522,
+     "structure_px": 63464,
+     "grown_px": 196639,
+     "holes_filled_px": 17,
+     "specks_removed_px": 275,
+     "gaps_filled_px": 2168
+    }
+   },
+   "seconds": null,
+   "windows": null,
+   "drawn_sha256": "63d61f95b34a3746ee45f3cefd4dd918e5fa4d537d408e8e33ab327a4c8fe1aa",
+   "sheet": "8_1.jpg"
+  },
+  "2_-1": {
+   "tile": [
+    2,
+    -1
+   ],
+   "box": [
+    2048,
+    -1024,
+    5120,
+    2048
+   ],
+   "holes_share": 1e-05,
+   "passed": true,
+   "failed_tiles": 0,
+   "tiles": [
+    {
+     "structure": 0.827,
+     "flat": 0.136,
+     "saturation_ratio": 2.01,
+     "dark": 0.125,
+     "tile": [
+      0,
+      0
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.839,
+     "flat": 0.14,
+     "saturation_ratio": 2.0,
+     "dark": 0.121,
+     "tile": [
+      1,
+      0
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.832,
+     "flat": 0.145,
+     "saturation_ratio": 2.11,
+     "dark": 0.093,
+     "tile": [
+      2,
+      0
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.805,
+     "flat": 0.137,
+     "saturation_ratio": 2.32,
+     "dark": 0.121,
+     "tile": [
+      0,
+      1
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.821,
+     "flat": 0.118,
+     "saturation_ratio": 2.34,
+     "dark": 0.118,
+     "tile": [
+      1,
+      1
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.827,
+     "flat": 0.119,
+     "saturation_ratio": 2.24,
+     "dark": 0.102,
+     "tile": [
+      2,
+      1
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.82,
+     "flat": 0.128,
+     "saturation_ratio": 2.37,
+     "dark": 0.105,
+     "tile": [
+      0,
+      2
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.822,
+     "flat": 0.154,
+     "saturation_ratio": 2.26,
+     "dark": 0.103,
+     "tile": [
+      1,
+      2
+     ],
+     "water_share": 0.0,
+     "failed": []
+    },
+    {
+     "structure": 0.821,
+     "flat": 0.136,
+     "saturation_ratio": 2.25,
+     "dark": 0.086,
+     "tile": [
+      2,
+      2
+     ],
+     "water_share": 0.0,
+     "failed": []
+    }
+   ],
+   "water": {
+    "bodies": [
+     {
+      "body": 2,
+      "osm_px": 135,
+      "samples": 0,
+      "level_m": null
+     },
+     {
+      "body": 3,
+      "osm_px": 847,
+      "samples": 24,
+      "level_m": null
+     },
+     {
+      "body": 4,
+      "osm_px": 190,
+      "samples": 0,
+      "level_m": null
+     },
+     {
+      "body": 5,
+      "osm_px": 82,
+      "samples": 67,
+      "level_m": null
+     },
+     {
+      "body": 6,
+      "osm_px": 791,
+      "samples": 791,
+      "level_m": 299.78,
+      "water_px": 0,
+      "not_blue_px": 0,
+      "kept_px": 791
+     }
+    ],
+    "filled_share": 0.0,
+    "rules": {
+     "flood_px": 0,
+     "step_edge_px": 0,
+     "kept_px": 791,
+     "not_blue_px": 0,
+     "structure_px": 0,
+     "specks_removed_px": 0,
+     "gaps_filled_px": 0
+    }
+   },
+   "seconds": null,
+   "windows": null,
+   "drawn_sha256": "1c15cbe855e7ae82537854fbed8247770df1c6c10cd62d3f305e8d67b09ceec7",
+   "sheet": "2_-1.jpg"
+  }
+ }
+}
